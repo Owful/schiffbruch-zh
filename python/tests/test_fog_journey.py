@@ -81,7 +81,10 @@ class FogJourneyTests(unittest.TestCase):
                 tile = game.tile(x, y)
                 tile.art, tile.obj = (1, 0) if boating else (0, -1)
         for p in ((31, 30), (30, 31)):
-            game.tile(*p).obj = 36 if boating else 25
+            if boating:
+                game.tile(*p).obj = 36
+            else:
+                game.tile(*p).cache = 0
         game.reveal(1, record=False)
         return game
 
@@ -116,7 +119,10 @@ class FogJourneyTests(unittest.TestCase):
                     break
             self.assertEqual(game.position, target)
             self.assertIsNone(game.job)
-            self.assertEqual(game.tile(31, 30).obj, 36 if boating else 25)
+            if boating:
+                self.assertEqual(game.tile(31, 30).obj, 36)
+            else:
+                self.assertEqual(game.tile(31, 30).cache, 0)
             self.assertGreater(len(discovered(game)), 9)
 
     def test_completely_unknown_destination_cannot_be_commanded(self):
@@ -127,12 +133,32 @@ class FogJourneyTests(unittest.TestCase):
         self.assertFalse(game.request('search', (32, 32)))
 
     def test_real_seed_visible_goal_that_previously_failed(self):
+        # Keep the actual P6 seed-1 shoreline and obstacles in this fixture.
+        # New island generators assign a different coastline to the same seed.
         game = Game(1)
         game.finish_intro()
+        game.x, game.y = 8., 34.
+        for col in game.tiles:
+            for tile in col:
+                tile.art, tile.obj, tile.seen, tile.cache = 1, 0, False, -1
+        for y, row in enumerate(("o...", "o.T.", "o.T.", "o.T.", "oT..", "~o.."), 30):
+            for x, cell in enumerate(row, 8):
+                if cell == "~":
+                    continue
+                t = game.tile(x, y)
+                t.art, t.obj = (2 if cell == "o" else 0), (25 if cell == "T" else -1)
+                t.kind = 2 if (x == 9 and y < 34) or (x, y) == (10, 35) else 0
+                t.kind = {(9, 34): 7, (10, 34): 12}.get((x, y), t.kind)
+                t.height = int(not t.kind and t.art == 0)
+        game.reveal(1, record=False)
         target = (9, 35)
         self.assertTrue(game.walkable(*target))
         game.move_to(target)
         self.assertTrue(game.route)
+        # What used to be a 14-step detour now goes directly through the
+        # tree cell, with no need to route through fog.
+        self.assertEqual(game.route, [(9, 34), (9, 35)])
+        self.assertTrue(all(game.tile(*p).seen for p in game.route))
         for _ in range(1000):
             game.update(.05)
             if not game.route:

@@ -1,6 +1,8 @@
 # 声音来源与许可
 
-当前 `bin/sounds` 包含29个音频。`v0.1.0-preview.6` 的斧击音效由原作 `faellen.wav` 轻度清理而来，保留原节奏和重音，沿用原项目的CC BY 4.0；其他成品采用下列CC0录音或本项目新增合成音频。录音经剪辑、滤波、混合、音量调整与循环处理；原始下载链接、文件级许可和SHA-256记录于 `audio-manifest.json`。
+当前 `bin/sounds` 包含 75 个音频。`v0.1.0-preview.6` 的斧击音效由原作 `faellen.wav` 轻度清理而来，保留原节奏和重音，沿用原项目的 CC BY 4.0。其他成品采用下列 CC0 录音或本项目新增合成音频。原始下载链接、文件级许可和 SHA-256 记录于 `audio-manifest.json`。
+
+Python 版的 46 个 `field_*.wav` 由 `python/tools/build_foley.py` 编排。它们使用 Kenney RPG Audio 的布料、木材等录音，本项目已有的水声、沙土、敲击和火焰声，以及合成的摩擦与共鸣。仅重新制作音效时需要 NumPy、pygame-ce 和 Kenney RPG Audio 原包的 Audio 目录，游玩时直接使用成品。
 
 | 来源与作者 | 本版使用方式 | 原页面许可 |
 | --- | --- | --- |

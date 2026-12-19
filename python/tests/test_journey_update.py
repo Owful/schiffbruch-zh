@@ -276,9 +276,16 @@ class JourneyUpdate(unittest.TestCase):
         self.assertEqual((fire.obj, fire.fuel), (46, 0))
         self.assertNotIn("feed", g.journal.events)
 
-    def test_diagonal_keyboard_cannot_squeeze_between_two_trunks(self):
+    def test_diagonal_keyboard_can_pass_between_two_trunks_but_not_crates(self):
         g = self.game
         g.tile(31, 30).obj = g.tile(30, 31).obj = 25
+        for _ in range(15):
+            g.keyboard(0, 1, .05)
+        self.assertEqual(g.position, (31, 31))
+        g.x = g.y = 30
+        for p in ((31, 30), (30, 31)):
+            g.tile(*p).obj = -1
+            g.tile(*p).cache = 0
         for _ in range(55):
             g.keyboard(0, 1, .05)
         self.assertEqual(g.position, (30, 30))

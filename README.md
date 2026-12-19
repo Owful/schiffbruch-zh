@@ -2,7 +2,7 @@
 
 **在荒岛上，重新拾起生活。**
 
-[下载 Windows x64 游戏](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.5/Stillshore-0.2.0-python.5-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.5) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md) · [来源与许可](#来源与许可)
+[下载 Windows x64 游戏](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.16/Stillshore-0.2.0-python.16-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.16) · [18 秒拾取演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.16/Stillshore-0.2.0-python.16-pickup.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md) · [来源与许可](#来源与许可)
 
 一场海难之后，你游上了一座陌生的岛。天黑之前，是先沿着溪流找食物，还是留在岸边搭起帐篷？每晚合上眼前，幸存者都会写下这一天的发现。等你有了独木舟，还可以回到沉船旁，找一条回家的路。
 
@@ -10,9 +10,9 @@
 
 ## 开始旅程
 
-**v0.2.0-python.5** · Windows x64 · 简体中文 · 单人生存 · 预发布版
+**v0.2.0-python.16** · Windows x64 · 简体中文 · 单人生存 · 预发布版
 
-1. 下载 [Stillshore-0.2.0-python.5-Windows-x64.zip](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.5/Stillshore-0.2.0-python.5-Windows-x64.zip)，完整解压到可写目录。独立包自带运行环境。
+1. 下载 [Stillshore-0.2.0-python.16-Windows-x64.zip](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.16/Stillshore-0.2.0-python.16-Windows-x64.zip)，完整解压到可写目录。独立包自带运行环境。
 2. 打开 `Stillshore` 文件夹，双击 **`Stillshore.exe`**，选择「新的旅程」。
 3. 上岸后先找淡水和浆果。用「搜索周围」收集树枝和石头，各有一份就能做石斧。右上角会根据旅程进度提示下一步目标。
 
@@ -22,18 +22,28 @@
 | Windows x64 中文 C++ 版 | 备份旧版 `bin/save.dat`，在新版主菜单选择「导入旧版存档」并打开该文件。 |
 | 找回上一份存档 | 在主菜单选择「恢复备份」，按游戏天数、时间和岛屿编号辨认旅程。恢复前会自动备份当前进度。 |
 
-## 本次更新
+## 沿溪而行
 
-- **探索**　海难开场从船周围 3×3 的海面开始，沿途逐步揭开地图。地图标出已经找到的淡水、营地、独木舟、沉船、补给和求救标记。
-- **行动**　可以用键盘走路，也可以点选空地绕开障碍。修复未成熟的果丛点错目标、从岸边再次登船时位置跳动等问题。
-- **营地**　查看作物成熟时间、施工余料与火堆剩余时间。夜幕降临后，角色会完成手头工作，走进附近可达的帐篷或树屋。
-- **存档**　新增旅程备份和恢复，修复从主菜单退出误写存档、手动起床漏存和结局覆盖可玩进度的问题。
+在潮线上捡到一只漂流瓶，里面的纸条提到了溪边的铃铛。顺着溪水往高处走，看看能不能找到《第三声铃响》里的三件遗物。
+
+![溪边拾取小铜铃，背后是从山坡流入湖泊的溪水](docs/images/python-creek.png)
+
+*演示场景已展开地图，方便查看地势。新旅程会从沉船附近逐步揭开迷雾。*
+
+| 岛上见闻 | 可以试试 |
+| --- | --- |
+| 海岸与山谷 | 按 `H` 查看等高线。沿溪流寻找成片的湿土，有些岛上还藏着湖泊。 |
+| 拾取与伐木 | 指向物件查看名称。人物走近才伸手，拔起草药、捧起漂木，捡到遗物会举起来看一眼。砍树后会避让倒下的树，再走近收好木料。 |
+| 搜索与捕捉 | 在树下拉低枝，在沙滩扒沙。轻步靠近沙蟹、蜻蜓和粉蝶，等它们停稳再出手。 |
+| 野外手工 | 编采集篮、抄蟹网和捕虫网，制作草药膏。烤熟的沙蟹能带在身上，贝壳路标可以回收。 |
 
 ## 常用操作
 
 | 想做的事 | 操作 |
 | --- | --- |
 | 行走与互动 | `WASD` / 方向键或单击地面移动，`E` 与选中的目标互动 |
+| 拾取与捕捉 | 点击物品或按 `E` 拾取，按住 `Shift` 轻步，按 `F` 捕捉 |
+| 观察地势 | `H` 切换等高线，指向地块查看坡向 |
 | 探索地图 | `M` 或点击小地图，点已探索的地块查看，空格回到人物 |
 | 查看四周 | 右键拖动画面，滚轮缩放场景 |
 | 建造、背包、制作 | `B`、`I`、`C`，滚轮翻看右侧清单 |
@@ -49,7 +59,7 @@ python -m pip install -r requirements.txt
 python run.py
 ```
 
-[Python 版说明](python/README.md)包含存档格式、测试与 Windows 打包步骤。此版本通过 56 项自动回归检查和一次包含 69 个动作的自动通关，尚未完成全流程人工通关。欢迎在 Issue 里附上版本号、操作步骤和现象，请勿公开个人存档。
+[Python 版说明](python/README.md)包含存档格式、测试与 Windows 打包步骤。此版本通过 137 项自动化测试和一次包含 67 个动作的自动通关，尚未完成全流程人工通关。欢迎在 Issue 里附上版本号、操作步骤和现象，请勿公开个人存档。
 
 <details>
 <summary>旧版 C++ 预览包、截图与资料</summary>

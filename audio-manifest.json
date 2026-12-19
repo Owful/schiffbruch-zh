@@ -385,6 +385,766 @@
       "rms_dbfs": -22.5,
       "sha256": "571985a9b7a8f102dc77490135a29d3ed269716122edc0443000c5b5da4a5c37",
       "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_sand_0.wav",
+      "purpose": "search / sand",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -5.53,
+      "rms_dbfs": -23.74,
+      "sha256": "91aff5c73e51dc60c967f7f66404792df023cecc77834f7e03a2f4874c0e806d",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_sand_0.wav",
+      "purpose": "gather / sand",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -5.62,
+      "rms_dbfs": -23.74,
+      "sha256": "4868ec510ef23eeeb24034de9f8752b02abc5090a8be07dd9aa3413ac8fed71c",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_sand_1.wav",
+      "purpose": "search / sand",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.91,
+      "sha256": "1228c908f6ba5fbaaf1da0c1ca9f6a6881fc2cddfa4817343041e13e1c7b4bc6",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_sand_1.wav",
+      "purpose": "gather / sand",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -5.75,
+      "rms_dbfs": -23.74,
+      "sha256": "afa813bebbe10ed9246eb6bdd2301eab9a6f91bff8d9f50e00b72e65dd97fecf",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_forest_0.wav",
+      "purpose": "search / forest",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/bookFlip2.ogg",
+        "Kenney RPG Audio/bookFlip3.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/footstep00.ogg",
+        "Kenney RPG Audio/footstep01.ogg",
+        "Kenney RPG Audio/footstep02.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -23.82,
+      "sha256": "a23530d9e2e5bf0407bc02d81baaafc8441ad64361f3e57b1718755ced0f8223",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_forest_0.wav",
+      "purpose": "gather / forest",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/footstep00.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -3.86,
+      "rms_dbfs": -23.74,
+      "sha256": "390d73d42a9113c5621ffd37206165ccc07e082986f1a5178fa4420b8a372ba4",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_forest_1.wav",
+      "purpose": "search / forest",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/bookFlip2.ogg",
+        "Kenney RPG Audio/bookFlip3.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/footstep03.ogg",
+        "Kenney RPG Audio/footstep04.ogg",
+        "Kenney RPG Audio/footstep05.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -25.55,
+      "sha256": "7c0c071c73974c3d40afca1405cc79144ecdfd4ab41036600c8a96fc491a7a43",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_forest_1.wav",
+      "purpose": "gather / forest",
+      "sources": [
+        "Kenney RPG Audio/bookFlip2.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/footstep03.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.49,
+      "sha256": "7902795e0cb7a565dd30f16c8c88cf5dff73df5abc4eae82f20687ff09a9c28f",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_grass_0.wav",
+      "purpose": "search / grass",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/cloth2.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -5.08,
+      "rms_dbfs": -23.74,
+      "sha256": "c81d08cb08430f57ba3a1b26b606f025a2a64e19728019e43d541e6f93d83013",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_grass_0.wav",
+      "purpose": "gather / grass",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -23.74,
+      "sha256": "b2fe42d313e3c1654871596a66945865b30bc02ee786c0968740499608e7817a",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_grass_1.wav",
+      "purpose": "search / grass",
+      "sources": [
+        "Kenney RPG Audio/cloth2.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "Kenney RPG Audio/cloth4.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -4.83,
+      "rms_dbfs": -23.74,
+      "sha256": "3e9b4d26ebdb30338dfd54656c09d348989042ed79ed2d48e13fcc593dbea776",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_grass_1.wav",
+      "purpose": "gather / grass",
+      "sources": [
+        "Kenney RPG Audio/cloth2.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.48,
+      "sha256": "5cf26baf9cfb6f51e2b7a8429cbbdfbc18c784d033a165a34f457d750a926bd8",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_water_0.wav",
+      "purpose": "search / water",
+      "sources": [
+        "fill.wav",
+        "fluss.ogg",
+        "platsch.wav",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -6.53,
+      "rms_dbfs": -23.74,
+      "sha256": "d1fd9afb82f756915e0a65bc9147a24dc1783f2f8a6a5075470ed0d055d7d18c",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_water_0.wav",
+      "purpose": "gather / water",
+      "sources": [
+        "fill.wav",
+        "fluss.ogg",
+        "platsch.wav",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -8.12,
+      "rms_dbfs": -23.74,
+      "sha256": "669bcc021aa27ba2976d06ef5f0d85f320b39532359b68c5a5983baa28c3d75f",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_water_1.wav",
+      "purpose": "search / water",
+      "sources": [
+        "fill.wav",
+        "fluss.ogg",
+        "platsch.wav",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -8.67,
+      "rms_dbfs": -23.74,
+      "sha256": "b3f49897e33f5c78e7aeb6f2209c729af55b8995baa46b3d5ab28f5399f06e00",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_water_1.wav",
+      "purpose": "gather / water",
+      "sources": [
+        "fill.wav",
+        "fluss.ogg",
+        "platsch.wav",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -9.0,
+      "rms_dbfs": -23.74,
+      "sha256": "245b5347527348400faf6df76d36703b638ec2e84d12b2aee77dfc618f8098cc",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_rock_0.wav",
+      "purpose": "search / rock",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -3.9,
+      "rms_dbfs": -23.74,
+      "sha256": "907683068ec35db5bcb858e34f3d9628d0334387df96ee74783e4f1ce7e609ba",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_rock_0.wav",
+      "purpose": "gather / rock",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -5.9,
+      "rms_dbfs": -23.74,
+      "sha256": "7a88b84f96a6d92574482355808f2811f1dbae9798986b64fbf78871e1bd9046",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_search_rock_1.wav",
+      "purpose": "search / rock",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -4.87,
+      "rms_dbfs": -23.74,
+      "sha256": "a9953e607d4bb1422b0122e19d930a50d4031fda027c128f9b88653399c9a442",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_gather_rock_1.wav",
+      "purpose": "gather / rock",
+      "sources": [
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.61,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -23.92,
+      "sha256": "5d3302e6d1c5bc95b1a0de626aab34ced78a6de655194a2f5134854851735097",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_pebble.wav",
+      "purpose": "pebble",
+      "sources": [
+        "Kenney RPG Audio/metalClick.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.29,
+      "peak_dbfs": -4.09,
+      "rms_dbfs": -23.74,
+      "sha256": "04358575220319f940e362d4dd9cf4911b0e9e0c51836ad4fb651ddbd3c51eee",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_twig.wav",
+      "purpose": "twig",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.32,
+      "peak_dbfs": -3.76,
+      "rms_dbfs": -23.74,
+      "sha256": "d74c094705141d93c9c1833862a0ce19be878642d321cfb3ce09481dcf11b4d4",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_pluck.wav",
+      "purpose": "pluck",
+      "sources": [
+        "Kenney RPG Audio/cloth3.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 0.3,
+      "peak_dbfs": -5.58,
+      "rms_dbfs": -23.74,
+      "sha256": "4800d0f960f7637827fc66a55e6da3d3cb6c626aeb2ca40e35c6df79f7bd6dcd",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_hand.wav",
+      "purpose": "hand",
+      "sources": [
+        "Kenney RPG Audio/cloth4.ogg",
+        "Kenney RPG Audio/dropLeather.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 0.32,
+      "peak_dbfs": -9.95,
+      "rms_dbfs": -23.74,
+      "sha256": "f08c46bdb86b7e319f44165722506ef59084f7b0d90d40e1c4924bc656e968c8",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_sweep.wav",
+      "purpose": "sweep",
+      "sources": [
+        "Kenney RPG Audio/cloth4.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 0.23,
+      "peak_dbfs": -8.33,
+      "rms_dbfs": -23.74,
+      "sha256": "ecda8fd6ea56858da5e9bd90c819113e8977970184ace9060fc873854a5878ef",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_scoop.wav",
+      "purpose": "scoop",
+      "sources": [
+        "Kenney RPG Audio/cloth4.ogg",
+        "schaufeln.wav",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 0.23,
+      "peak_dbfs": -7.92,
+      "rms_dbfs": -23.74,
+      "sha256": "3da2cae3b7dad98c8e1822abaf20242c9d88786b90494417ed1e725a3bcb0a91",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_146.wav",
+      "purpose": "craft / 146",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "hammer.wav",
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.82,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -28.15,
+      "sha256": "27adeb9d97489e86984c59674b55ae4456b6d9fac721b54028bd98c3635d751c",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_148.wav",
+      "purpose": "craft / 148",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/knifeSlice.ogg",
+        "Kenney RPG Audio/metalLatch.ogg",
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.86,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.79,
+      "sha256": "ffdcb51fa0c6c84fc7461efcbb9d794f11215be503f19aa1f0012d5423af43c8",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_150.wav",
+      "purpose": "craft / 150",
+      "sources": [
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/creak3.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/knifeSlice2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.81,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.34,
+      "sha256": "dd5d26cb26845a3c2367ed642ce05a2219086041916a840547d9693a53c66346",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_156.wav",
+      "purpose": "craft / 156",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/cloth2.ogg",
+        "Kenney RPG Audio/clothBelt.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 3.78,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -27.51,
+      "sha256": "79f4054ebb47d5e16419e066d7a79ae52c499a26ee7342ad3f20609ce0f562fe",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_151.wav",
+      "purpose": "craft / 151",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/clothBelt.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/metalLatch.ogg",
+        "hammer.wav",
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 4.85,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -28.27,
+      "sha256": "02d65cfb512c78e9ce4107e81f9a9ef49eeafaf0c5f1f6466667379c473e3e8a",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_154.wav",
+      "purpose": "craft / 154",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/knifeSlice.ogg",
+        "Kenney RPG Audio/knifeSlice2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 4.83,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -23.81,
+      "sha256": "a34209e15a8b1538a4af55152cafa40be5b9e9bc9d54a14d082930d657b47522",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_153.wav",
+      "purpose": "craft / 153",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/metalClick.ogg",
+        "feuer.ogg",
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 4.77,
+      "peak_dbfs": -4.17,
+      "rms_dbfs": -23.74,
+      "sha256": "a2dc3fc27546d8047bcdc7a1810c93de0b51b8ac67f0a49adf2c6deb5601ea19",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_180.wav",
+      "purpose": "craft / 180",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/clothBelt.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 2.87,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -27.66,
+      "sha256": "37bebae0ea004af91bdf7648af67cf03b2e03b3b7436557f969ca5fc592b73fc",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_181.wav",
+      "purpose": "craft / 181",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/cloth4.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 2.87,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -25.12,
+      "sha256": "e49637263b0cbaf08b4a30a1ef805db169fa448917c513c8332e9adce1d68b6c",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_200.wav",
+      "purpose": "craft / 200",
+      "sources": [
+        "Kenney RPG Audio/bookFlip3.ogg",
+        "Kenney RPG Audio/dropLeather.ogg",
+        "Kenney RPG Audio/handleCoins2.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.68,
+      "peak_dbfs": -4.43,
+      "rms_dbfs": -23.74,
+      "sha256": "49a37b3c6dbf65da353b400313a9da131f1201d76a0c61d5b7d955195f10e2d6",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_201.wav",
+      "purpose": "craft / 201",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "feuer.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.69,
+      "peak_dbfs": -6.71,
+      "rms_dbfs": -23.74,
+      "sha256": "9fda688dfdc30d9cb74608c0226650db0ebd5cfa547435a19059243bbe989afb",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_202.wav",
+      "purpose": "craft / 202",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/handleSmallLeather.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.71,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -25.95,
+      "sha256": "5f9775d5fda0dbce97c0a904a49e04875af02e82bd131d3d63c13c403286f7d4",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_203.wav",
+      "purpose": "craft / 203",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 3.08,
+      "peak_dbfs": -4.31,
+      "rms_dbfs": -23.74,
+      "sha256": "cdea71a23512d6cff4a7169b00dc18fc4f8670660f50680f4d51df186fac2af1",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_204.wav",
+      "purpose": "craft / 204",
+      "sources": [
+        "Kenney RPG Audio/cloth3.ogg",
+        "Kenney RPG Audio/clothBelt.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/creak3.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 3.07,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -26.18,
+      "sha256": "a4558695194d80049901e3fd748401a8a975c5f5cb860ddd05f1fd0deae34606",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_205.wav",
+      "purpose": "craft / 205",
+      "sources": [
+        "Kenney RPG Audio/handleSmallLeather.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/metalClick.ogg",
+        "Kenney RPG Audio/metalLatch.ogg",
+        "schaufeln.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.06,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -26.54,
+      "sha256": "dccd7f171ca9b3026a19c00cb6eb4b5dbd86c327e3470f86304f22ee6a141a6e",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_206.wav",
+      "purpose": "craft / 206",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/handleCoins2.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.66,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -27.7,
+      "sha256": "e94ece848e3142f944fc8f73c1a64924e4dfc9a3507cc3135a4a734a2a5f0825",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_207.wav",
+      "purpose": "craft / 207",
+      "sources": [
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/handleCoins2.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/metalPot2.ogg",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.08,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -27.49,
+      "sha256": "c075c64df8b7e2e635362db83241287fb4bf61df79bd5ccf56d534faf6e51efb",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_214.wav",
+      "purpose": "craft / 214",
+      "sources": [
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/cloth2.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "Kenney RPG Audio/clothBelt.ogg",
+        "Kenney RPG Audio/creak3.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.05,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -25.6,
+      "sha256": "1e07f778bddcaf3eb880bc972b9e92c2d1d153513cdfe3281a00dd36af741698",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_215.wav",
+      "purpose": "craft / 215",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/cloth2.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/creak3.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "synthesized friction"
+      ],
+      "loop": false,
+      "seconds": 3.08,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -24.8,
+      "sha256": "69f7437951698e8b8a0eca3af00f3a8080bbe20bb96ed4337065310745c1af64",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_217.wav",
+      "purpose": "craft / 217",
+      "sources": [
+        "Kenney RPG Audio/handleCoins2.ogg",
+        "feuer.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.7,
+      "peak_dbfs": -6.99,
+      "rms_dbfs": -23.74,
+      "sha256": "da689205e15600d3edb2d344cf227a010fdb44898143f577e54237aa427af2ed",
+      "license": "CC0-1.0"
     }
   ],
   "inputs": [

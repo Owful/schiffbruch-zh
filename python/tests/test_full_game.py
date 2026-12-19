@@ -72,8 +72,10 @@ class FullGameTests(unittest.TestCase):
         self.assertTrue(game.boating)
         self.assertEqual(game.position, sea)
         self.assertTrue(game.request("land", land))
-        for _ in range(9):
+        for _ in range(20):
             game.update(.1)
+            if game.state=="crossing":
+                break
         self.assertEqual(game.state, "crossing")
         game = self.restore(game)
         for _ in range(20):
@@ -107,6 +109,8 @@ class FullGameTests(unittest.TestCase):
                 t.kind, t.height, t.art, t.obj, t.cache, t.seen = 0, 0, 0, -1, -1, True
         game.x, game.y = 30, 30
         game.tile(31, 30).obj = 34
+        trunk = game.trunk_bounds(31, 30)
+        self.assertIsNotNone(trunk)
         game.inventory = {143: 50, 144: 50, 147: 50, C["ROHHAMMER"]: 1}
         for product in (43, 44, 45):
             self.assertTrue(game.request("build", (31, 30), product))
@@ -115,6 +119,7 @@ class FullGameTests(unittest.TestCase):
                 if not game.route and not game.job and not game.queued:
                     break
             self.assertEqual(game.tile(31, 30).obj, product)
+            self.assertEqual(game.trunk_bounds(31, 30), trunk)
             self.assertFalse(game.tile(31, 30).unfinished)
         game.minute = 720
         for _ in range(150):

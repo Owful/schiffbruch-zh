@@ -54,7 +54,7 @@ class WorldRegressionTests(unittest.TestCase):
                     if game.tile(x, y).cache >= 0:
                         self.assertTrue(any(p in reached for p in game.neighbors(x, y)), seed)
 
-    def test_click_blocking_object_approaches_without_entering(self):
+    def test_click_enters_tree_cell_but_only_approaches_crate(self):
         game = Game(4)
         game.state = "play"
         for x in range(28, 34):
@@ -62,17 +62,18 @@ class WorldRegressionTests(unittest.TestCase):
                 tile = game.tile(x, y)
                 tile.art, tile.obj, tile.cache, tile.seen = 0, -1, -1, True
         game.x, game.y = 29, 30
-        for obj, cache in ((25, -1), (-1, 0)):
+        for obj, cache in ((25, -1), (34, -1), (-1, 0)):
             tile = game.tile(32, 30)
             tile.obj, tile.cache = obj, cache
             game.move_to((32, 30))
             self.assertTrue(game.route)
-            self.assertNotIn((32, 30), game.route)
+            self.assertEqual((32, 30) in game.route, cache < 0)
             for _ in range(80):
                 game.update(.1)
-            self.assertEqual(abs(game.x - 32) + abs(game.y - 30), 1)
+            self.assertEqual(abs(game.x - 32) + abs(game.y - 30), 1 if cache >= 0 else 0)
             self.assertIsNone(game.job)
-            self.assertFalse(game.walkable(32, 30))
+            self.assertEqual(game.walkable(32, 30), cache < 0)
+            self.assertEqual(tile.obj, obj)
             game.x, game.y = 29, 30
 
     def test_intro_stays_on_sea_then_ends_at_real_landing(self):
@@ -129,6 +130,9 @@ class WorldRegressionTests(unittest.TestCase):
         # A single source pixel at the tile's actual projected center.
         sheet.set_at((27, 176 + 29), (255, 0, 0))
         app.assets = type("Assets", (), {"sheets": {3: sheet}, "sprite": lambda *args: None})()
+        # The new actor draws independently from the legacy sprite sheet.
+        # Isolate the ground here so the hat cannot cover our one-pixel probe.
+        app.draw_traveller = lambda sprites: None
         app.terrain = pg.Surface((3360, 1740))
         app.terrain_key = None
         app.screen = pg.Surface((1280, 720))

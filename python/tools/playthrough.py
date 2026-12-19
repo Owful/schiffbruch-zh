@@ -36,8 +36,7 @@ def path_to(target, adjacent=False):
                 route.append(p);p=parent[p]
             return list(reversed(route))
         for n in game.neighbors(*p):
-            t=game.tile(*n)
-            valid=(t.art==1 and t.obj not in (36,37)) if game.boating else (t.art not in (1,3) and t.obj not in (25,26,27,28,34) and t.cache<0)
+            valid=game.walkable(*n,explored=False)
             if valid and n not in parent:
                 parent[n]=p;queue.append(n)
     return None

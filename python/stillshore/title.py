@@ -4,6 +4,8 @@ from random import Random
 
 import pygame as pg
 
+from . import actor, hearth
+
 
 def mix(a, b, f):
     return tuple(round(x + (y - x) * f) for x, y in zip(a, b))
@@ -82,8 +84,10 @@ class Shore:
                 prop(item, x, y, scale, (tick // 6 + i) % 4 if item != 29 else 2)
             prop(39, 149, 161, 1.8)
             prop(29, 100, 167, 1.25, 2)
-            prop(58, 199, 167, 1.7, tick // 4)
-            prop(35, 178, 173, 1.3, tick // 2)
+            traveller = actor.travel(56,elapsed)
+            s.blit(*actor.project_cel(traveller,1.,(199,167)))
+            s.blit(hearth.glow(4,tick%5),(151,153))
+            s.blit(hearth.frame(4,tick%24),(156,132))
             prop(40, 105, 192 + round(math.sin(elapsed * 2)), 1.6)
             for i in range(4):
                 rise = (tick + i * 6) % 25

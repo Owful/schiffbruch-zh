@@ -11,8 +11,9 @@ import time
 
 import pygame as pg
 
-from . import __version__, chart
-from .model import BUILDINGS, C, DATA, Game, MATERIALS, NAMES, RECIPES, project, unproject
+from . import __version__, activities, actor, chart, critters, flora, foley, forage, habitats, keepsakes, relief, scenery, wildlife
+from . import hearth, woodland
+from .model import BUILDINGS, BUILD_WORK, C, DATA, FIREPITS, Game, LAKE, MATERIALS, NAMES, RECIPES, TIMBER, TREES, TRUNKS, project, unproject
 from .actionbar import ActionBar
 from .journeys import backups, describe, snapshot
 from .title import Shore
@@ -21,14 +22,7 @@ from .paths import ASSET_ROOT, SAVE_ROOT
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ASSET_ROOT
 BG, CARD, GOLD, TEXT, MUTED = (16, 37, 42), (26, 48, 52), (224, 197, 139), (222, 234, 224), (145, 170, 161)
-POSES = {"search": 54, "eat": 55, "drink": 56, "chop": 57, "craft": 60,
-         "bandage": 60, "fill": 56, "fish": 71, "hunt": 106, "open": 90,
-         "light": 97, "feed": 60, "build": 90, "dig": 99, "rest": 62, "destroy": 57}
-SOUNDS = {"search": "knistern.wav", "eat": "eat.wav", "drink": "trinken.wav",
-          "chop": "faellen.wav", "craft": "knistern.wav", "bandage": "bandage.wav",
-          "fill": "fill.wav", "fish": "angel.wav", "hunt": "schleuder.wav",
-          "open": "hammer.wav", "light": "knistern.wav", "feed": "knistern.wav",
-          "build": "hammer.wav", "dig": "schaufeln.wav", "destroy": "hammer.wav"}
+
 LABELS = {"search": "搜索周围", "eat": "吃东西", "drink": "喝淡水", "fill": "装满水壶",
           "chop": "砍伐树木", "fish": "钓鱼", "hunt": "捕鸟", "open": "砸开补给",
           "light": "点燃篝火", "feed": "添加木材", "build": "继续建造", "rest": "休息片刻",
@@ -74,6 +68,23 @@ class Assets:
             self.fonts[size] = pg.font.Font(str(font) if font.exists() else pg.font.match_font("notosanscjk,wenquanyi"), size)
         return self.fonts[size]
 
+    def canoe(self, frame):
+        # Keep the same silhouette, palette and wake as the seated pose.
+        # Fill only the area behind the rower and paddle with the bare hull.
+        key = ("canoe",frame%4)
+        if key not in self.frames:
+            hull = self.sprite(40,1)
+            colors = {(205,169,133):(255,198,74), (193,161,130):(223,173,64),
+                      (183,154,128):(197,153,57)}
+            boat = self.sprite(105,frame).copy()
+            for x in range(8,21):
+                for y in range(15):
+                    if boat.get_at((x,y))[:3] not in ((255,0,255),(65,169,241)):
+                        wood = hull.get_at((x,y-1))[:3] if y else (255,0,255)
+                        boat.set_at((x,y),colors.get(wood,wood))
+            self.frames[key] = boat
+        return self.frames[key]
+
     def sprite(self, item, frame=0, *, construction=False):
         meta = DATA["sprites"][item]
         surface, x, y, width, height, count = meta[:6]
@@ -95,7 +106,8 @@ class Audio:
         self.enabled = pg.mixer.get_init() is not None
         self.sounds = {}
         self.last_job = None
-        self.last_beat = -1
+        self.last_cue_time = -1.
+        self.takes = {}
         self.step_time = 0
         self.mix = {"音乐": .55, "环境": .68, "动作": .8}
         # SDL quantizes volume to 1/128. Accumulate sub-step changes here
@@ -110,6 +122,7 @@ class Audio:
             except (ValueError, OSError, KeyError, TypeError):
                 pass
         if self.enabled:
+            self.sounds["归岸风铃"] = pg.mixer.Sound(file=keepsakes.chime())
             for path in (ASSETS / "sounds").iterdir():
                 if path.suffix.lower() in (".ogg", ".wav"):
                     self.sounds[path.name] = pg.mixer.Sound(str(path))
@@ -138,7 +151,7 @@ class Audio:
                 if not tile.seen:
                     continue
                 strength = max(0, 1 - math.hypot(x - cx, y - cy) / 8)
-                key = "sea" if tile.art == 1 else "river" if 1 <= tile.obj <= 24 else "trees" if 25 <= tile.obj <= 34 else "fire" if tile.obj == 35 else None
+                key = "sea" if tile.art == 1 else "river" if tile.art == LAKE or 1 <= tile.obj <= 24 else "trees" if 25 <= tile.obj <= 34 else "fire" if tile.obj == 35 else None
                 if key:
                     nearby[key] = max(nearby[key], strength)
         gain = 0 if paused else .5 * self.mix["环境"]
@@ -154,16 +167,24 @@ class Audio:
         job = game.job if not paused else None
         if job is not self.last_job:
             pg.mixer.Channel(6).stop()
-            self.last_job, self.last_beat = job, -1
-            if job and job.name == "chop":
-                pg.mixer.Channel(6).set_volume(.75 * self.mix["动作"])
-                pg.mixer.Channel(6).play(self.sounds["faellen.wav"], loops=-1)
-        if job and job.name in SOUNDS and job.name != "chop":
-            beat = int(job.elapsed / (.8 if job.name == "open" else .67 if job.name == "chop" else 2))
-            if beat != self.last_beat:
-                self.last_beat = beat
-                pg.mixer.Channel(6).set_volume(.5 * self.mix["动作"])
-                pg.mixer.Channel(6).play(self.sounds[SOUNDS[job.name]])
+            pg.mixer.Channel(7).stop()
+            self.last_job = job
+            if job:
+                take = self.takes.get(job.name,0)
+                self.takes[job.name] = take+1
+                self.cues = foley.cues(game,job,take)
+                # Joining a resumed action must not replay all earlier impacts.
+                self.last_cue_time = job.elapsed-dt-.001
+        if job:
+            now = job.elapsed
+            if now<self.last_cue_time:  # Next stage of the same construction.
+                self.last_cue_time = -.001
+            for when,name,gain,channel in self.cues:
+                if self.last_cue_time<when<=now and name in self.sounds:
+                    track = pg.mixer.Channel(channel)
+                    track.set_volume(gain*self.mix["动作"])
+                    track.play(self.sounds[name])
+            self.last_cue_time = now
         while game.audio_events:
             self.effect(game.audio_events.pop(0))
 
@@ -179,9 +200,9 @@ class App:
     def __init__(self, save_dir=None, seed=None):
         pg.mixer.pre_init(44100, -16, 2, 1024)
         pg.init()
-        self.window = pg.display.set_mode((1280, 720), pg.RESIZABLE)
         pg.display.set_caption(f"余岸 Stillshore · Python {__version__}")
-        pg.display.set_icon(pg.image.load(str(ASSETS / "images/Schiffbruch.ico")))
+        pg.display.set_icon(pg.image.load(str(ASSETS / "images/Stillshore.png")))
+        self.window = pg.display.set_mode((1280, 720), pg.RESIZABLE)
         pg.key.stop_text_input()
         if sys.platform == "win32" and pg.display.get_driver() == "windows":
             import ctypes
@@ -201,7 +222,8 @@ class App:
         self.shortcut_times = {}
         if sys.platform == "win32" and pg.display.get_driver() == "windows":
             from .keyboard import WindowsKeys
-            mapping = {getattr(pg, "K_" + letter): ord(letter.upper()) for letter in "wasdmebicjk"}
+            mapping = {getattr(pg, "K_" + letter): ord(letter.upper()) for letter in "wasdmebicjkhf"}
+            mapping.update({pg.K_LSHIFT: 160, pg.K_RSHIFT: 161})
             mapping.update({pg.K_ESCAPE: 27, pg.K_F5: 116, pg.K_SPACE: 32, pg.K_UP: 38, pg.K_DOWN: 40, pg.K_LEFT: 37, pg.K_RIGHT: 39})
             self.native_keys = WindowsKeys(pg.display.get_wm_info()["window"], mapping)
         self.running = True
@@ -212,6 +234,7 @@ class App:
         self.backup_page = 0
         self.walking = False
         self.tab = "行动"
+        self.handwork = False
         self.selected = self.game.position
         self.zoom = 1.5
         self.camera = list(self.focus_position())
@@ -235,6 +258,9 @@ class App:
         self.terrain_key = None
         self.terrain = pg.Surface((1, 1))
         self.chart_cache = {}
+        self.contours = False
+        self.preview_key = None
+        self.preview_steps = ()
 
     def text(self, text, x, y, size=16, color=TEXT, max_width=None):
         font = self.assets.font(size)
@@ -262,7 +288,9 @@ class App:
         pg.draw.rect(image, color, image.get_rect(), border_radius=3)
         if active:
             pg.draw.line(image, GOLD, (10, rectangle.h - 2), (rectangle.w - 11, rectangle.h - 2), 2)
-        if icon is not None and (sprite := self.assets.sprite(icon)):
+        if icon in forage.NAMES and icon not in MATERIALS:
+            keepsakes.draw_icon(image,icon,23,rectangle.h//2)
+        elif icon is not None and (sprite := self.assets.sprite(icon)):
             picture = pg.transform.scale_by(sprite, min(26 / sprite.get_width(), 26 / sprite.get_height()))
             image.blit(picture, picture.get_rect(center=(24, rectangle.h // 2)))
         caption = self.assets.font(16).render(label, True, GOLD if active else TEXT if enabled else (125, 149, 145))
@@ -308,10 +336,16 @@ class App:
     def pick(self, pos):
         wx, wy = self.world_pointer(pos)
         gx, gy = unproject(wx, wy)
-        # Imported maps can have raised terrain. Check their actual tile polygons.
-        for y in range(min(59, round(gy) + 5), max(-1, round(gy) - 4), -1):
-            for x in range(min(59, round(gx) + 5), max(-1, round(gx) - 4), -1):
+        # Height shifts both inverse coordinates by the same amount. Test
+        # the narrow diagonal band that can contain the pointer, even on
+        # tall imported islands. Frontmost surfaces win at a shared edge.
+        for y in range(min(59, round(gy) + 13), max(-1, round(gy) - 2), -1):
+            mx = round(y + gx - gy)
+            for x in range(min(59, mx + 1), max(-1, mx - 2), -1):
                 if not self.game.tile(x, y).seen:
+                    continue
+                surface_y = 29 + 14*(x+y) - 16*self.game.tile(x,y).height
+                if not surface_y-30 <= wy <= surface_y+15:
                     continue
                 polygon = self.game.polygon(x, y)
                 crosses = [(polygon[(i + 1) % 4][0] - p[0]) * (wy - p[1]) - (polygon[(i + 1) % 4][1] - p[1]) * (wx - p[0]) for i, p in enumerate(polygon)]
@@ -324,7 +358,8 @@ class App:
         # steps are tenths, so the origin and size scale to exact whole pixels.
         x0 = math.floor((self.camera[0] - 480 / self.zoom) / 100) * 100
         y0 = math.floor((self.camera[1] - 296 / self.zoom) / 100) * 100
-        key = id(self.game), self.game.changed, x0, y0, round(self.zoom, 4)
+        heights = getattr(self, "contours", False)
+        key = id(self.game), self.game.changed, x0, y0, round(self.zoom, 4), heights
         if key == self.terrain_key:
             return
         self.terrain_key = key
@@ -334,34 +369,217 @@ class App:
             self.terrain = pg.Surface((w, h))
         self.terrain.fill(BG)
         sheet = self.assets.sheets[3]
+        roots = []
+        cover, banks = [], []
+        self.glints, self.waves = [], []
         for y in range(60):
             for x in range(60):
                 t = self.game.tile(x, y)
                 if not self.visible_tile(x, y):
                     continue
-                sx, sy = t.kind * 54, 176 if t.art == 0 else 0
-                if t.art in (1, 2, 3) and t.kind == 0:
-                    sx, sy = (t.art - 1) * 54, 132
-                origin = (1652 + 28 * (x - y) - x0, 14 * (x + y) - 16 * t.height - y0)
-                self.terrain.blit(sheet, origin, (sx, sy, 54, 44))
+                wx, wy = project(x,y,t.height)
+                u, v = wx - 28 - x0, wy - 30 - y0
+                if u < -57 or u >= w or v < -45 or v >= h:
+                    continue
+                n = scenery.variation(self.game.seed, x, y)
+                if t.art in (1, LAKE) and not t.kind:
+                    lake = t.art == LAKE
+                    mask = scenery.shore_mask(self.game, x, y)
+                    self.terrain.blit(scenery.water(lake,mask,n%12),(u,v))
+                    if mask and not lake:
+                        self.waves.extend((wx,wy,d) for d in range(4) if mask & (1<<d))
+                    if n%4 or lake:
+                        self.glints.append((wx+n%21-12,wy+n//41%9-4,n,lake))
+                elif (t.art in (0, 4) and (t.kind or t.height)) or (t.art == 2 and not t.kind):
+                    zone = habitats.zone(self.game.seed,x,y,t)
+                    plain = not heights and not t.kind and t.height > 0
+                    relief.paint(self.terrain,t,x,y,(u,v),heights,None if plain else zone)
+                    if plain:
+                        edges = habitats.adjacent_zones(self.game,x,y,zone)
+                        self.terrain.blit(relief.transition(zone,*edges),(u,v+16))
+                        if t.art == 4:
+                            mask = sum(1<<k for k,h in enumerate(edges) if h==habitats.MARSH)
+                            self.terrain.blit(relief.bank_soil(mask,n%6),(u,v+16))
+                    if not heights and (t.obj < 0 or t.obj in TREES) and not self.game.find_at((x,y)):
+                        fx, fy = self.game.world_position(x,y)
+                        if not t.kind or (zone == habitats.ROCK and n%3) or n%4 == 0:
+                            stamp = scenery.cover(zone,n%64,t.obj >= 0 or t.cache >= 0)
+                            cover.append((stamp,(round(fx-x0)-24,round(fy-y0)-20)))
+                    if 1 <= t.obj <= 18 and t.offset is None:
+                        banks.append((scenery.riverbed(t.obj,t.reverse,scenery.river_keys(self.game,x,y)),(u,v)))
+                else:
+                    sx, sy = t.kind * 54, 176 if t.art == 0 else 0
+                    if t.art in (1, 2, 3) and t.kind == 0:
+                        sx, sy = (t.art - 1) * 54, 132
+                    self.terrain.blit(sheet, (u+1,v+1), (sx, sy, 54, 44))
+                if t.obj in TRUNKS or t.obj in (29, 39):
+                    if t.obj in TRUNKS:
+                        root = self.game.world_position(*self.game.tree_root(x, y))
+                    elif t.obj == 29:
+                        root = self.game.bush_root(x,y)
+                    elif t.offset is not None:
+                        meta = DATA["sprites"][t.obj]
+                        root = wx - 27 + t.offset[0] + meta[3] // 2, wy - 29 + t.offset[1] + meta[4] - 2
+                    else:
+                        root = self.game.world_position(x, y)
+                    roots.append((t.obj, round(root[0]-x0), round(root[1]-y0)))
+        self.terrain.blits(cover+banks,doreturn=False)
+        for obj, x, y in roots:
+            shade = relief.shadow(obj)
+            self.terrain.blit(shade, (x - shade.get_width()//2, y - shade.get_height()//2))
+        if heights:
+            relief.mark_slopes(self.terrain, self.game, x0, y0)
         self.terrain_origin = x0, y0
         self.scaled_terrain = pg.transform.scale(self.terrain,
             (round(self.terrain.get_width() * self.zoom), round(self.terrain.get_height() * self.zoom)))
+
+    def draw_traveller(self, sprites):
+        """Queue the actor by foot depth. Props never change selection or picking."""
+        g = self.game
+        if g.state in ("rescue_depart","credits","intro"):
+            return None
+        px,py = g.world_position()
+        depth = py+.1
+        face = self.direction
+        job = g.job
+        moving = bool(g.route or self.walking)
+        boat = g.boating
+        clock = self.elapsed
+        picture = None
+        alpha = 1.
+        if g.state=="crossing":
+            scene = g.cinematic
+            u = min(1,scene["elapsed"]/scene["duration"])
+            start,end = scene["start"],scene["end"]
+            px,py = g.world_position(*(a+(b-a)*u for a,b in zip(start,end)))
+            py -= 3*math.sin(math.pi*u)
+            depth = py+5
+            face = 52 if project(*end)[0]>project(*start)[0] else 50
+            boat,moving = False,True
+            if scene["kind"]=="board":
+                canoe = pg.transform.scale_by(self.assets.canoe(int(clock*4)),self.zoom)
+                bx,by = self.to_screen(*project(*end))
+                rect = canoe.get_rect(midbottom=(round(bx),round(by+7*self.zoom)))
+                depth = max(depth,project(*end)[1]+1)
+                sprites.append((project(*end)[1],canoe,rect.topleft,None))
+        elif g.state in ("sleep_enter","sleep_exit"):
+            tree = g.tile(*g.position).obj==45
+            u = min(1,g.state_time/(3.2 if tree else 1.5))
+            entering = g.state=="sleep_enter"
+            if not entering:
+                u = 1-u
+            depth = py+1
+            if tree:
+                lx,ly = g.world_position(*g.tree_root(*g.position))
+                lx += 2
+                approach = min(1,u*4)
+                climb = max(0,(u-.25)/.75)
+                face = 52 if (lx>px)==entering else 50
+                px,py = px+(lx-px)*approach+3*climb,py+(ly-py)*approach-19*climb
+                if climb:
+                    picture = actor.travel(51,u*3.2,moving=True,climb=True)
+                moving = True
+                alpha = 1-actor.ease(u,.83,1.)
+            else:
+                face,moving = (51 if entering else 53),True
+                px -= u*7
+                py -= u*5
+                alpha = 1-actor.ease(u,.48,.92)
+        elif g.state=="dying":
+            picture = actor.blank()
+            activities.settle(picture,g.state_time/2.4,faint=True)
+        elif g.state=="rescue_board":
+            dest = g.rescue["dock"]
+            face = 52 if dest[0]>=px else 50
+            moving = True
+            alpha = actor.ease(math.dist((px,py),dest),1,11)
+            py -= (1-alpha)*10
+        elif g.approaching_pickup():
+            dx,dy = pg.Vector2(project(*job.aim))-project(g.x,g.y)
+            self.direction = face = actor.heading(dx,dy)
+            moving = True
+        elif job:
+            picture = activities.frame(g,job)
+            face = 56 if activities.facing_left(g,job) else 57
+            self.direction = face
+            offset,step = activities.stance(g,job,face)
+            if step is not None:
+                picture = actor.travel(step,job.elapsed,moving=True)
+            px += offset.x
+            py += offset.y
+            depth = py+.3
+            if activities.by_tree(g,job) or job.name=="chop":
+                depth = max(depth,g.world_position(*g.tree_root(*job.target))[1]+.3)
+            elif job.name=="gather":
+                depth = max(depth,py+activities.target_offset(g,job).y+.3)
+        if picture is None:
+            picture = actor.travel(face,clock,moving=moving,quiet=g.sneaking,boat=boat)
+        sx,sy = self.to_screen(px,py)
+        if boat:
+            hull = pg.transform.scale_by(self.assets.canoe(int(clock*4)),self.zoom)
+            rect = hull.get_rect(midbottom=(round(sx),round(sy+7*self.zoom)))
+            sprites.append((py,hull,rect.topleft,None))
+        image,pos = actor.project_cel(picture,self.zoom,(sx,sy))
+        if alpha<1:
+            image.set_alpha(round(255*alpha))
+        bounds = pg.Rect(0,0,round(14*self.zoom*actor.WIDTH),round(27*self.zoom*actor.HEIGHT))
+        bounds.midbottom = (round(sx),round(sy))
+        # On a slope, the avatar in an adjacent cell can project in front
+        # of a flame. Reveal the coals only while the two overlap.
+        for fx,fy in getattr(self,"fire_centres",()):
+            if depth>fy and bounds.collidepoint(self.to_screen(fx,fy-4)):
+                image.set_alpha(round(140*alpha))
+                break
+        sprites.append((depth,image,pos,None))
+        if job and job.name=="gather" and job.hit and job.elapsed<.91*job.duration:
+            # Reuse the exact map pixels, dropping only the sparkle and shadow.
+            pose,centre,scale = activities.pickup_pose(g,job)
+            side = -1 if face==56 else 1
+            cx,cy = self.to_screen(px+centre.x*side,py+centre.y+10*scale)
+            held = pg.transform.scale_by(keepsakes.pick_mask(job.product),self.zoom*scale)
+            rect = held.get_rect(midbottom=(round(cx),round(cy)))
+            hand = actor.on_island(pose.hand-actor.O)
+            finger = self.to_screen(px+hand.x*side,py+hand.y)
+            pg.draw.circle(held,"#ffd191",pg.Vector2(finger)-rect.topleft,max(1,round(self.zoom*.7)))
+            sprites.append((depth+.01,held,rect.topleft,None))
+        if job and job.name=="catch" and job.product in (forage.BUG_NET,forage.CRAB_NET):
+            net,point = wildlife.swing(g,job,bounds,self.to_screen,self.zoom)
+            sprites.append((depth+1,net,point,None))
+        return bounds
 
     def draw_world(self):
         self.build_terrain()
         self.screen.fill(BG)
         self.screen.set_clip((0, 64, 960, 594))
         self.screen.blit(self.scaled_terrain, tuple(round(v) for v in self.to_screen(*self.terrain_origin)))
+        scenery.glints(self.screen,self.glints,self.zoom,self.view_origin(),self.elapsed)
+        scenery.surf(self.screen,self.waves,self.zoom,self.view_origin(),self.elapsed)
         if self.game.state == "play":
-            for n, p in enumerate(self.game.route):
-                if not self.game.tile(*p).seen:
-                    break
+            for n, p in enumerate(self.game.known_route()):
+                queued = self.game.queued
+                if queued and queued.name=="gather" and n==len(self.game.route)-1:
+                    p = queued.aim
                 point = tuple(round(v) for v in self.to_screen(*self.game.world_position(*p)))
                 pg.draw.circle(self.screen, (47, 69, 53), point, 3)
                 pg.draw.circle(self.screen, (255, 231, 165), point, 2 if n < len(self.game.route) - 1 else 3)
         sprites = []
+        self.fire_centres = []
+        walk_only = self.walk_only()
         self.hitboxes = []
+        self.animal_hits = []
+        if self.game.state == "play":
+            for home,a in self.game.animals.items():
+                job = self.game.job
+                opacity = a.opacity(self.game)
+                if not opacity or (job and job.name=="catch" and job.target==home and job.hit):
+                    continue
+                x,y = self.game.world_position(a.x,a.y)
+                pic,box = wildlife.picture(a.name,x,y,sum(home),self.elapsed,self.game.world_position(),
+                                           self.zoom,self.view_origin(),a)
+                if box.colliderect(self.screen.get_clip()):
+                    if opacity<1:
+                        pic.set_alpha(round(opacity*255))
+                    sprites.append((y+.2,pic,box.topleft,(home,)))
         for y in range(60):
             for x in range(60):
                 t = self.game.tile(x, y)
@@ -373,94 +591,128 @@ class App:
                 sx, sy = self.to_screen(wx, wy)
                 if not (-180 < sx < 1120 and -180 < sy < 820):
                     continue
-                if t.cache >= 0:
+                job = self.game.job if self.game.job and self.game.job.target==(x,y) else None
+                if job and (job.name=="chop" or activities.by_tree(self.game,job)):
+                    root = self.game.world_position(*self.game.tree_root(x,y))
+                    art,pivot = woodland.performance(self.game,job,self.elapsed,self.assets)
+                    px,py = self.to_screen(root[0]-pivot.x,root[1]-pivot.y)
+                    tile = (x,y) if job.name=="search" or t.obj in TIMBER else None
+                    sprites.append((root[1],pg.transform.scale_by(art,self.zoom),(round(px),round(py)),tile))
+                elif t.obj in FIREPITS and not t.unfinished:
+                    art,glow = hearth.fire(t,self.elapsed,self.game.weather,job)
+                    wx,wy = self.game.world_position(x,y)
+                    if glow:
+                        self.fire_centres.append((wx,wy))
+                        halo = pg.transform.scale_by(glow,self.zoom)
+                        self.screen.blit(halo,halo.get_rect(center=self.to_screen(wx,wy)))
+                    px,py = self.to_screen(wx-hearth.ROOT[0],wy-hearth.ROOT[1])
+                    sprites.append((wy,pg.transform.scale_by(art,self.zoom),(round(px),round(py)),(x,y)))
+                elif t.cache >= 0:
                     box = pg.Rect(sx - 9 * self.zoom, sy - 12 * self.zoom, 18 * self.zoom, 12 * self.zoom)
                     sprites.append((wy, "cache", box, (x, y)))
-                elif t.obj >= 0:
+                elif (item := self.game.find_at((x,y))) is not None:
+                    wx,wy = self.game.world_position(*self.game.find_root((x,y),item))
+                    n = scenery.variation(self.game.seed,x,y)
+                    pic = keepsakes.ground(item,self.elapsed+n*.13)
+                    image = pg.transform.scale_by(pic,self.zoom)
+                    px,py = self.to_screen(wx,wy)
+                    box = image.get_rect(midbottom=(round(px),round(py+3*self.zoom)))
+                    sprites.append((wy-.2,image,box.topleft,(x,y)))
+                elif t.obj in TIMBER:
+                    wx, wy = self.game.world_position(*self.game.tree_root(x,y))
+                    n = scenery.variation(self.game.seed,x,y)
+                    name = habitats.tree_name(self.game,x,y)
+                    tree = flora.tree(name,n%6,int(self.elapsed*2+n*.37)%4)
+                    image = pg.transform.scale_by(tree,self.zoom)
+                    px, py = self.to_screen(wx-20,wy-43)
+                    sprites.append((wy,image,(round(px),round(py)),(x,y)))
+                elif 1 <= t.obj <= 18 and t.offset is None:
+                    joins = scenery.connections(self.game,x,y) if not t.kind else 0
+                    water = scenery.stream(t.obj,t.reverse,int(self.elapsed*8)%8,joins,scenery.river_keys(self.game,x,y))
+                    image = pg.transform.scale_by(water,self.zoom)
+                    px, py = self.to_screen(wx-28,wy-30)
+                    sprites.append((wy-64,image,(round(px),round(py)),(x,y)))
+                elif t.obj > 0:
                     meta = DATA["sprites"][t.obj]
                     frame = int(t.phase)
-                    if t.obj <= 28 or t.obj in (35, 36, 37):
+                    if 1 <= t.obj <= 24:
+                        # A common clock keeps adjoining segments in sync.
+                        frame = int(self.elapsed * max(1, meta[6]))
+                    elif t.obj <= 28 or t.obj in (36, 37):
                         frame = int(self.elapsed * max(1, meta[6]) + (x * 7 + y * 13) * .37)
                     if t.reverse and t.obj <= 24:
                         frame = max(1, meta[5]) - 1 - frame % max(1, meta[5])
                     if t.obj in (29, 38) and not t.unfinished:
                         frame = max(0, meta[5] - 1) if t.crop <= 0 else 0
+                        if job and job.name=="eat" and job.elapsed/job.duration>=.38:
+                            frame = 0
                     if t.unfinished:
                         stages = (6, 3, 4, 3, 6, 4, 5, 5, 2)[t.obj - 38]
-                        stage = min(stages - 1, max(0, int((6 - t.work) * stages / 6)))
+                        stage = min(stages - 1, max(0, int((BUILD_WORK - t.work) * stages / BUILD_WORK)))
                         sprite = self.assets.sprite(t.obj, meta[5] + stage, construction=True)
                     else:
                         sprite = self.assets.sprite(t.obj, frame)
                     if sprite:
                         ox, oy = t.offset or meta[7:9]
-                        if t.offset is None and t.obj in (25, 26, 27, 28, 29, 34, 43, 44, 45):
-                            # Native saves carry an explicit offset. Newly generated
-                            # vegetation needs a root on the tile, not its top left.
-                            wx, wy = self.game.world_position(x, y)
-                            ox = 27 - (13 if 43 <= t.obj <= 45 else meta[3] / 2)
-                            oy = 29 - meta[4] + (5 if t.obj == 29 else 2)
+                        if t.obj in TRUNKS:
+                            wx, wy = self.game.world_position(*self.game.tree_root(x, y))
+                            # The platform and roof extend to the right of the trunk.
+                            ox, oy = 27 - (meta[3] / 2 if t.obj in TIMBER else 13), 31 - meta[4]
+                        elif t.obj == 29:
+                            wx, wy = self.game.bush_root(x,y)
+                            ox, oy = 27 - meta[3] / 2, 34 - meta[4]
                         px, py = self.to_screen(wx - 27 + ox, wy - 29 + oy)
-                        factor = 1
-                        if t.obj == 35:
-                            stage = min(4, int((800 - t.fuel) / 160))
-                            factor = 1 - stage * .12
-                            py += sprite.get_height() * (1 - factor) * self.zoom
-                        image = pg.transform.scale(sprite, (max(1, round(sprite.get_width() * self.zoom * factor)),
-                                                              max(1, round(sprite.get_height() * self.zoom * factor))))
+                        if job and job.name=="eat" and t.obj==29:
+                            u = job.elapsed/job.duration
+                            pull = actor.pulse(u,.269,.36,.377,.45)
+                            px += (1 if activities.facing_left(self.game,job) else -1)*self.zoom*pull*1.7
+                            py += self.zoom*pull
+                        image = pg.transform.scale(sprite, (round(sprite.get_width()*self.zoom),
+                                                              round(sprite.get_height()*self.zoom)))
                         sprites.append((wy, image, (round(px), round(py)), (x, y)))
-        px, py = self.game.world_position()
-        pose = 58
-        if self.game.boating:
-            pose = self.direction + 30 if self.game.route or self.walking else 105
-            if self.game.job and self.game.job.name in ("search", "fish"):
-                stage = min(2, int(3 * self.game.job.elapsed / self.game.job.duration))
-                pose = (87 if self.game.job.name == "search" else 84) + stage
-        elif self.game.job:
-            pose = POSES.get(self.game.job.name, 60)
-            if self.game.job.name == "build" and self.game.job.product == 38:
-                pose = 59
-        elif self.game.route or self.walking:
-            pose = self.direction
-        if self.game.state == "crossing":
-            scene = self.game.cinematic
-            alpha = min(1, scene["elapsed"] / scene["duration"])
-            start, end = scene["start"], scene["end"]
-            px, py = self.game.world_position(start[0] + (end[0] - start[0]) * alpha, start[1] + (end[1] - start[1]) * alpha)
-            pose = self.direction
-            if scene["kind"] == "board":
-                canoe = self.assets.sprite(40)
-                if canoe:
-                    image = pg.transform.scale_by(canoe, self.zoom)
-                    bx, by = self.to_screen(*project(*end))
-                    sprites.append((project(*end)[1], image, (bx - image.get_width() / 2, by - image.get_height() / 2), None))
-        if self.game.state in ("sleep_enter", "sleep_exit"):
-            treehouse = self.game.tile(*self.game.position).obj == 45
-            duration = 3.2 if treehouse else 1.5
-            alpha = min(1, self.game.state_time / duration)
-            if self.game.state == "sleep_exit":
-                alpha = 1 - alpha
-            py -= alpha * (19 if treehouse else 6)
-            pose = (91 if self.game.state == "sleep_enter" else 92) if treehouse else 64
-        sprite = self.assets.sprite(pose, int(self.elapsed * (7 if pose in (50, 51, 52, 53) else 4)))
-        if sprite and self.game.state not in ("rescue_depart", "credits", "intro"):
-            sx, sy = self.to_screen(px, py)
-            image = pg.transform.scale_by(sprite, self.zoom)
-            lift = (7 if self.game.boating and self.game.state != "crossing" else 1) * self.zoom
-            sprites.append((self.game.world_position()[1] + 1 if self.game.state in ("sleep_enter", "sleep_exit") else py + .1,
-                            image, (round(sx - image.get_width() / 2), round(sy - image.get_height() + lift)), None))
-        for _, image, position, tile in sorted(sprites, key=lambda item: item[0]):
+        if self.selected and self.game.state != "intro" and self.game.tile(*self.selected).seen:
+            points=[self.to_screen(*p) for p in self.game.polygon(*self.selected)]
+            pg.draw.polygon(self.screen, relief.INK, points, 2)
+            pg.draw.polygon(self.screen, (255,235,169), points, 1)
+        actor_rect = self.draw_traveller(sprites)
+        for depth, image, position, tile in sorted(sprites, key=lambda item: item[0]):
+            if tile and len(tile)==1:
+                self.screen.blit(image,position)
+                if self.game.animals[tile[0]].opacity(self.game)>.25:
+                    self.animal_hits.append((image.get_rect(topleft=position),tile[0],image,len(self.hitboxes)))
+                continue
             if isinstance(image, str):
                 pg.draw.rect(self.screen, (124, 82, 46), position)
                 pg.draw.rect(self.screen, GOLD, position, 1)
                 pg.draw.line(self.screen, (73, 49, 33), position.midtop, position.midbottom, 2)
                 rect = position
             else:
-                self.screen.blit(image, position)
                 rect = image.get_rect(topleft=position)
+                # Fade the foreground crown only where it could hide the player.
+                # Keep the original colour key for sprite picking through gaps.
+                if tile and self.game.tile(*tile).obj in TRUNKS and not (
+                        self.game.job and self.game.job.target==tile and self.game.job.name in ("chop","search")):
+                    if walk_only:
+                        image.set_alpha(64)
+                    elif (actor_rect and depth > self.game.world_position()[1] and
+                          rect.collidepoint(actor_rect.centerx, actor_rect.centery)):
+                        image.set_alpha(108)
+                self.screen.blit(image, position)
             if tile:
+                if (item := self.game.find_at(tile)):
+                    # The shadow and sparkle belong to the picture only.
+                    image = pg.transform.scale(keepsakes.pick_mask(item),rect.size)
                 self.hitboxes.append((rect, tile, None if isinstance(image, str) else image))
-        if self.selected and self.game.state != "intro" and self.game.tile(*self.selected).seen:
-            pg.draw.polygon(self.screen, GOLD, [self.to_screen(*p) for p in self.game.polygon(*self.selected)], 1)
+        if self.game.state == "play" and hasattr(self, "window"):
+            target = self.inspected_tile()
+            self.preview_walk(target)
+            if target and target != self.selected and self.game.tile(*target).seen:
+                corners = [self.to_screen(*p) for p in self.game.polygon(*target)]
+                for i, vertex in enumerate(corners):
+                    for neighbor in (corners[i-1], corners[(i+1)%4]):
+                        tip = relief.blend(vertex, neighbor, .24)
+                        pg.draw.line(self.screen, relief.INK, vertex, tip, 3)
+                        pg.draw.line(self.screen, relief.CREAM, vertex, tip, 1)
         if self.game.weather:
             for i in range(90 if self.game.weather == 1 else 180):
                 x = (i * 137 - self.elapsed * 95) % 960
@@ -478,13 +730,9 @@ class App:
                 sx, sy = self.to_screen(*scene["ship"])
                 self.screen.blit(image, (round(sx - image.get_width() / 2), round(sy - image.get_height())))
             if scene["actor"]:
-                actor = self.assets.sprite(scene["actor_pose"], int(self.game.state_time * 6))
-                if actor:
-                    image = pg.transform.scale_by(actor, self.zoom)
-                    if scene["flip"]:
-                        image = pg.transform.flip(image, True, False)
-                    ax, ay = self.to_screen(*scene["actor"])
-                    self.screen.blit(image, (round(ax - image.get_width() / 2), round(ay - image.get_height() + 2)))
+                swimmer = actor.swimming(self.game.state_time,scene["flip"])
+                ax,ay = self.to_screen(*scene["actor"])
+                self.screen.blit(*actor.project_cel(swimmer,self.zoom,(ax,ay)))
         if self.game.state.startswith("rescue"):
             ship = self.assets.sprite(100, int(self.elapsed * 10))
             if ship:
@@ -498,11 +746,12 @@ class App:
             "drink": self.game.freshwater,
             "fill": self.game.freshwater,
             "eat": lambda t: t.obj in (29, 38) and t.crop <= 0 and not t.unfinished,
-            "chop": lambda t: 25 <= t.obj <= 28,
-            "hunt": lambda t: t.obj in (25, 26, 27, 28, 34),
+            "chop": lambda t: t.obj in TIMBER,
+            "hunt": lambda t: t.obj in TREES,
         }
         predicate = predicates.get(action)
-        if predicate is None or predicate(self.game.tile(*self.selected)):
+        selected = self.game.tile(*self.selected)
+        if predicate is None or predicate(selected) or action == "chop" and selected.obj == 34:
             return self.selected
         cx, cy = self.game.position
         candidates = [(x, y) for x in range(max(0, cx - 3), min(60, cx + 4))
@@ -514,16 +763,25 @@ class App:
         target = self.nearby_target(action)
         if action == "drink" and product == 180:
             target = self.game.position
-        if self.game.request(action, target, product) and action not in ("craft", "rest", "bandage") and product != 180:
+        if action == "use":
+            target = self.game.position
+        if self.game.request(action, target, product) and action not in ("craft", "rest", "bandage","use") and product != 180:
             self.selected = target
+
+    def recipe_list(self):
+        return [i for i in RECIPES if (i in forage.RECIPES) == self.handwork]
+
+    def recipe_group(self,handwork):
+        self.handwork, self.scroll = handwork, 0
+        self.buttons.clear()
 
     def scroll_limit(self):
         if self.tab == "建造":
             return max(0, 85 * (len(BUILDINGS) - 4))
         if self.tab == "制作":
-            return max(0, 88 * (len(RECIPES) - 4))
+            return max(0, 80 * (len(self.recipe_list()) - 4))
         if self.tab == "背包":
-            return max(0, sum(n > 0 for n in self.game.inventory.values()) * 32 + 50 - 355)
+            return max(0, (sum(n > 0 for n in self.game.inventory.values()) - 10) * 32)
         return 0
 
     def objective(self):
@@ -547,6 +805,10 @@ class App:
     def draw_mini(self, full=False):
         chart.draw(self, full)
 
+    def toggle_contours(self):
+        self.contours = not self.contours
+        self.buttons.clear()
+
     def draw_chart(self):
         chart.overview(self)
 
@@ -568,13 +830,23 @@ class App:
                 return "农田 · 缺水，生长暂停"
             return crop + (" · 已成熟" if t.crop <= 0 else f" · 约 {math.ceil(t.crop / (1.4 if self.game.weather else 1))} 秒成熟")
         if self.game.freshwater(t):
-            return "淡水" if t.obj != 41 else "水管 · 已通水"
+            if t.art == LAKE:
+                return "湖泊 · 岸边可取淡水"
+            if t.obj in (3,4) and t.offset is None:
+                return "瀑布 · 淡水"
+            if t.obj == 41:
+                return "水管 · 已通水"
+            if 15 <= t.obj <= 18:
+                return "山泉 · 淡水"
+            if 11 <= t.obj <= 14:
+                return "入海口 · 淡水"
+            return "山溪 · 淡水" if t.kind else "溪流 · 淡水"
         if t.obj in BUILDINGS:
             return BUILDINGS[t.obj] + (" · 未通水" if t.obj == 41 else "")
         if t.obj == 35:
             return f"篝火 · {t.fire_id}"
-        if 25 <= t.obj <= 28 or t.obj == 34:
-            return "大树 · 可搭树屋" if t.obj == 34 else "树木"
+        if t.obj in TREES:
+            return "大树 · 可搭树屋" if t.obj == 34 else "树木 · 可在树下搜索"
         return "海面" if t.art == 1 else "沙滩" if t.art == 2 else "坡地" if t.kind else "湿润的空地" if t.art == 4 else "空地"
 
     def draw_panel(self):
@@ -588,9 +860,13 @@ class App:
             tint = (223, 118, 92) if value <= 25 else (220, 180, 108) if value < 45 else (120, 169, 151)
             pg.draw.rect(self.screen, tint, (x, 43, 115 * value / 100, 4))
         minute = int(self.game.minute)
-        self.text(f"第 {self.game.day} 天  {6 + minute // 60:02}:{minute % 60:02}  {('晴朗', '下雨', '风暴')[self.game.weather]}", 735, 16, 16, GOLD)
+        self.text(f"第 {self.game.day} 天  {6 + minute // 60:02}:{minute % 60:02}  {('晴朗', '下雨', '风暴')[self.game.weather]}", 706, 20, 16, GOLD)
         self.button("菜单 Esc", (1145, 12, 115, 40), lambda: setattr(self, "menu", "pause"))
         self.button("地图 M", (142, 12, 100, 40), self.toggle_map)
+        if self.game.state == "play":
+            relief.peak_icon(self.screen,882,24,GOLD)
+            self.text(f"海拔 {relief.metres(self.game.elevation())} 米",916,20,16,TEXT)
+            self.button("等高线 H", (1015, 12, 112, 40), self.toggle_contours, active=self.contours)
         self.draw_mini()
         self.text(f"救援信号  {int(self.game.signal / 3600)}%", 980, 74, 14, GOLD)
         pg.draw.rect(self.screen, CARD, (1102, 83, 155, 4))
@@ -609,8 +885,8 @@ class App:
             self.text(self.objective(), 980, 99, 14, TEXT)
             if fires:
                 self.text(f"篝火 {len(fires)}  · 移来查看剩余时间", 980, 123, 13, MUTED)
-        for i, tab in enumerate(("行动", "建造", "背包", "制作")):
-            self.button(tab, (978 + i * 72, 153, 66, 42), lambda t=tab: self.set_tab(t), active=tab == self.tab)
+        for i, tab in enumerate(("行动", "建造", "背包", "制作","手记")):
+            self.button(tab, (975 + i * 59, 153, 56, 42), lambda t=tab: self.set_tab(t), active=tab == self.tab)
         self.screen.set_clip((972, 202, 306, 365))
         limit = self.scroll_limit()
         self.scroll = min(self.scroll, limit)
@@ -620,11 +896,17 @@ class App:
             pg.draw.rect(self.screen, (119, 161, 147), (1269, 206 + (353 - thumb) * self.scroll // limit, 3, thumb))
         y = 208 - self.scroll
         t = self.game.tile(*self.selected)
+        found = self.game.find_at(self.selected)
+        if self.game.job and self.game.job.name=="chop" and self.game.job.target==self.selected:
+            found = near = None
+        else:
+            near = self.nearby_find()
         if self.tab == "行动":
             actions = ["search", "eat", "drink", "rest", "chop", "fish", "hunt", "light", "dig"]
             for i, action in enumerate(actions):
                 self.button(LABELS[action], (980 + (i % 2) * 145, y + (i // 2) * 54, 136, 44), lambda a=action: self.command(a))
             self.button("眺望救援", (980, y + 282, 280, 44), self.call_rescue, self.game.signal >= 360000)
+            self.text("E 拾取   ·   Shift 轻步靠近   ·   F 捕捉",984,539,13,MUTED)
         elif self.tab == "建造":
             first = self.scroll // 85
             y = 208
@@ -636,46 +918,88 @@ class App:
                 message = "  ".join(f"{NAMES[i]} {self.game.inventory.get(i, 0)}/{n}" for i, n in costs.items())
                 self.text(message or ("材料已备齐" if resume else "需要石锄和湿润的平地"), 988, y + 45, 13, MUTED, 270)
                 y += 85
+        elif self.tab == "手记":
+            self.draw_notes()
         elif self.tab == "制作":
-            first = self.scroll // 88
-            y = 208
-            for item, (costs, prerequisite) in list(RECIPES.items())[first:first + 4]:
-                owned = self.game.waterskin if item == 180 else self.game.bandages >= 3 if item == 181 else self.game.own(item)
+            self.button("工具与补给",(980,205,132,34),lambda:self.recipe_group(False),active=not self.handwork)
+            self.button("野外手工",(1118,205,142,34),lambda:self.recipe_group(True),active=self.handwork)
+            first = self.scroll // 80
+            y = 245
+            for item in self.recipe_list()[first:first + 4]:
+                costs, prerequisite = RECIPES[item]
+                owned = self.game.craft_full(item)
                 suffix = ("已满" if item == 181 else "已有") if owned else "需" + NAMES[prerequisite] if prerequisite and not self.game.own(prerequisite) else ""
-                self.button(NAMES[item], (980, y, 280, 42), lambda p=item: self.command("craft", p),
-                            not owned, icon=item if item < 180 else None)
+                if item in forage.STACK and self.game.own(item):
+                    suffix = f"背包 ×{self.game.inventory[item]}"
+                self.button(NAMES[item], (980, y, 280, 34), lambda p=item: self.command("craft", p),
+                            not owned, icon=item if item not in (180,181) else None)
                 if suffix:
-                    self.text(suffix, 1163, y + 10, 14, MUTED)
+                    self.text(suffix, 1163, y + 7, 14, MUTED)
                 message = "  ".join(f"{NAMES[i]} {self.game.inventory.get(i, 0)}/{n}" for i, n in costs.items())
-                self.text(message, 989, y + 44, 13, MUTED, 267)
-                y += 88
+                self.text(message, 989, y + 35, 13, MUTED, 267)
+                if item in forage.USES:
+                    self.text(forage.USES[item],989,y+54,13,GOLD)
+                y += 80
         else:
             for item, count in sorted(self.game.inventory.items()):
                 if count:
-                    if 143 <= item <= 156 and (icon := self.assets.sprite(item)):
+                    if item in forage.NAMES and item not in MATERIALS:
+                        keepsakes.draw_icon(self.screen,item,1001,y+11)
+                    elif 143 <= item <= 156 and (icon := self.assets.sprite(item)):
                         self.screen.blit(pg.transform.scale_by(icon, 1.4), (987, y + 1))
                     self.text(NAMES.get(item, '物品'), 1022, y, 16)
-                    self.text(f"×{count}", 1200, y, 15, GOLD)
+                    self.text(f"×{count}", 1120, y, 15, GOLD)
+                    if item in forage.USABLE:
+                        self.button(forage.USABLE[item],(1182,y-2,78,28),lambda i=item:self.command("use",i))
+                    elif item in forage.SOURCES and item >= 190:
+                        self.text(forage.SOURCES[item],1194,y,14,MUTED)
+                    elif item in forage.RECIPES:
+                        self.text("添柴用" if item==forage.KINDLING else "已装备",1194,y,14,MUTED)
+                    elif item in forage.STORY:
+                        self.text("见手记",1194,y,14,MUTED)
+                    elif item==forage.CRAB:
+                        self.text("篝火烤制",1194,y,14,MUTED)
                     y += 32
             bottle = f"水壶 {self.game.stored_water}/3" if self.game.waterskin else "还没有水壶"
-            self.text(f"{bottle}    绷带 {self.game.bandages}/3", 987, y + 8, 15, GOLD)
+            self.text(f"{bottle}    绷带 {self.game.bandages}/3", 987, y + 4, 15, GOLD)
         self.screen.set_clip(None)
         if t.unfinished:
-            self.text(self.describe_tile(t), 980, 576, 15, GOLD)
+            self.text("选中  " + self.describe_tile(t), 980, 576, 15, GOLD)
             self.text(self.game.shortage(t.remaining) or "材料已备齐，可以继续施工。", 980, 604, 14, TEXT, 278)
+            if self.game.state == "play":
+                self.draw_elevation(compact=True)
         else:
-            self.text(self.describe_tile(t) if self.game.state != "intro" else "海上漂流", 980, 576, 15, GOLD)
-            self.text("WASD 移动    E 互动    空格回到人物\n右键拖动视角    滚轮缩放", 980, 599, 13, MUTED, 280)
+            info = NAMES[found]+(" · 可收回" if found==forage.MARK else " · 可拾取") if found else self.describe_tile(t)
+            self.text("选中  " + info if self.game.state != "intro" else "海上漂流", 980, 576, 15, GOLD)
+            if self.game.state == "play":
+                self.draw_elevation()
+            else:
+                self.text("WASD 移动    E 互动    空格回到人物\n右键拖动视角    滚轮缩放", 980, 599, 13, MUTED, 280)
         self.button(f"喝水 K · {self.game.stored_water}/3", (980, 652, 136, 44), lambda: self.command("drink", 180), self.game.stored_water > 0)
         self.button(f"绷带 J · {self.game.bandages}", (1125, 652, 136, 44), lambda: self.command("bandage"), self.game.bandages > 0)
         pg.draw.rect(self.screen, (17, 31, 35), (0, 658, 960, 62))
         contextual = []
+        animal = critters.closest(self.game)
+        if animal is not None:
+            contextual.append("catch")
+        if (found or near) and not self.game.boating:
+            contextual.append("gather")
+        if t.obj in TREES and t.cache < 0 and not self.game.boating:
+            contextual.append("search")
+            if t.obj in TIMBER and self.game.own(C["ROHAXT"]):
+                contextual.append("chop")
+            if self.game.own(C["ROHSCHLEUDER"]):
+                contextual.append("hunt")
+            if t.obj == 34:
+                contextual.append("treehouse")
         if t.cache >= 0:
             if self.game.own(C["ROHHAMMER"]):
                 contextual.append("open")
         if t.obj == 35 and (self.game.own(144) or self.game.inventory.get(143, 0) >= 2):
             contextual.append("feed")
-        if t.obj == 46 and not t.unfinished and self.game.own(C["ROHSTREICHHOLZ"]):
+        if t.obj == 35 and self.game.own(forage.KINDLING):
+            contextual.append("kindling")
+        if t.obj == 46 and not t.unfinished and self.game.fire_tool():
             contextual.append("light")
         if t.unfinished:
             contextual.append("build")
@@ -683,19 +1007,57 @@ class App:
             contextual.append("destroy")
         if t.obj == 40 and not t.unfinished and not self.game.boating:
             contextual.append("board")
-        if self.game.boating and t.art not in (1, 3) and t.obj == -1 and t.cache < 0 and any(self.game.tile(*p).art == 1 for p in self.game.neighbors(*self.selected)):
+        if self.game.boating and t.art not in (1, 3, LAKE) and t.obj == -1 and t.cache < 0 and any(self.game.tile(*p).art == 1 for p in self.game.neighbors(*self.selected)):
             contextual.append("land")
         if self.game.boating:
             contextual = ["land"] if "land" in contextual else ["search"] if t.obj in (36, 37) else []
         if self.game.freshwater(t) and self.game.waterskin and not self.game.boating:
             contextual.append("fill")
+        if t.art == LAKE and self.game.own(C["ROHANGEL"]) and not self.game.boating:
+            contextual.append("fish")
         if self.game.job or self.game.route:
-            contextual.insert(0, "stop")
-        for entry in self.actionbar.update(contextual if self.game.state == "play" else [], self.frame_dt):
+            # Keep the tree actions in place as the player arrives.
+            if t.obj in TREES and not self.game.boating:
+                contextual.append("stop")
+            else:
+                contextual.insert(0, "stop")
+        entries = self.actionbar.update(contextual if self.game.state == "play" else [], self.frame_dt)
+        for entry in entries:
             action = entry.key
-            label = "停止行动" if action == "stop" else LABELS[action]
-            callback = self.game.cancel if action == "stop" else lambda a=action: self.command(a)
+            if action == "stop":
+                label, callback = "停止行动", self.game.cancel
+            elif action == "catch":
+                name = self.game.animals[animal].name if animal else ""
+                waiting = animal and self.game.animals[animal].resting()
+                verb = "趁现在捉" if waiting else "网捕" if name and self.game.own(critters.NET[name]) else "徒手捉"
+                label = verb+name+" F"
+                callback = lambda p=animal:self.game.request("catch",p)
+            elif action == "gather":
+                item = found or (near and self.game.find_at(near))
+                label = "收回路标 E" if item == forage.MARK else "拾取" + NAMES.get(item,"物件") + " E"
+                callback = self.interact
+            elif action == "kindling":
+                label,callback = "添松脂柴束",lambda:self.command("feed",forage.KINDLING)
+            elif action == "treehouse":
+                label, callback = "搭建树屋", self.show_treehouse
+            else:
+                label = "树下搜索  E" if action == "search" and t.obj in TREES else LABELS[action]
+                callback = lambda a=action: self.command(a)
             self.button(label, (entry.x, 670, 136, 38), callback, entry.enabled, entry.opacity)
+        if self.game.state == "play" and self.game.route and not self.game.boating:
+            if all(entry.x + 136 < 610 for entry in entries):
+                relief.draw_profile(self)
+        elif self.game.state == "play" and not self.game.job and all(e.x + 136 < 610 for e in entries):
+            if self.walk_only():
+                self.text("轻步  ·  点地只移动，按 F 捕捉", 696, 677, 15, GOLD)
+            elif getattr(self, "preview_steps", ()):
+                end = self.preview_steps[-1]
+                dest = self.game.tile(*end)
+                verb = "走到树下" if dest.obj in TREES else "步行"
+                if (pick := self.game.find_at(end)):
+                    verb = NAMES[pick]
+                self.text(f"{verb}  ·  {len(self.preview_steps)} 步", 625, 677, 15, GOLD)
+                self.text("按住 Shift 看穿树冠", 804, 679, 13, MUTED)
         if self.game.notice_time:
             width = min(910, self.assets.font(16).size(self.game.notice)[0] + 32)
             height = 62 if width >= 910 else 40
@@ -703,14 +1065,149 @@ class App:
             pg.draw.rect(self.screen, GOLD, (18, 648 - height, 3, height - 12))
             self.text(self.game.notice, 32, 650 - height, 16, GOLD, 880)
         pointer = self.pointer()
+        if (0 <= pointer[0] < 960 and 64 <= pointer[1] < 658 and not self.walk_only() and not self.game.boating
+                and not chart.location(pointer,False) and self.game.state == "play"):
+            hovered = self.object_at(pointer)
+            home = self.animal_at(pointer)
+            label = None
+            if home:
+                a = self.game.animals[home]
+                net = critters.NET[a.name]
+                method = NAMES[net] if self.game.own(net) else "徒手"
+                hint = method+(" · 歇脚中" if a.resting() else " · 逃跑中" if a.burst else " · Shift 轻步")
+                label = a.name+"  ·  "+hint
+            elif hovered and (item := self.game.find_at(hovered)):
+                label = "收回路标" if item == forage.MARK else "拾取 " + NAMES[item]
+            if label:
+                width = self.assets.font(14).size(label)[0]+18
+                u,v = min(956-width,pointer[0]+16),min(625,pointer[1]+9)
+                pg.draw.rect(self.screen,CARD,(u,v,width,27),border_radius=4)
+                self.text(label,u+9,v+3,14,GOLD)
         target = self.pick(pointer) if pointer[0] < 960 and 64 < pointer[1] < 658 else None
-        if target and self.game.tile(*target).seen and self.game.tile(*target).cache >= 0 and not self.game.own(C["ROHHAMMER"]):
+        if (target and self.game.tile(*target).seen and self.game.tile(*target).cache >= 0
+                and not self.game.own(C["ROHHAMMER"]) and self.object_at(pointer) in (None,target)):
             x, y = min(820, pointer[0] + 14), min(630, pointer[1] + 3)
             pg.draw.rect(self.screen, CARD, (x, y, 126, 23), border_radius=3)
             self.text("需要木石锤敲开", x + 6, y + 3, 13, GOLD)
 
     def set_tab(self, tab):
         self.tab, self.scroll = tab, 0
+
+    def draw_notes(self):
+        g = self.game
+        self.text(f"第三声铃响     {len(g.memories)} / 3",983,205,18,GOLD)
+        self.text("海滩、淡水岸与高地，各藏着一件遗物。",983,235,13,MUTED)
+        for i,(item,(name,story)) in enumerate(forage.STORY.items()):
+            y = 266+i*80
+            got = item in g.memories
+            if got:
+                keepsakes.draw_icon(self.screen,item,995,y+11)
+            self.text(name if got else f"未发现  ·  {i+1}",1016,y,15,GOLD if got else MUTED)
+            self.text(story if got else forage.HINTS[item],983,y+24,13,TEXT,273)
+        self.text("风一来，小铃就替我跟海上打招呼。" if g.own(forage.CHIME) else
+                  "收齐后，在「野外手工」编一串归岸风铃。",983,510,13,GOLD,274)
+        self.text("捕捉  F     "+"    ".join(f"{n} {g.catches.get(n,0)}" for n in critters.NET),
+                  983,541,14,TEXT,274)
+
+    def show_treehouse(self):
+        self.set_tab("建造")
+        self.scroll = self.scroll_limit()
+        self.game.notify("从梯子开始，再搭平台和树屋。")
+
+    def walk_only(self):
+        return (self.game.state == "play" and pg.get_init()
+                and bool(pg.key.get_mods() & pg.KMOD_SHIFT))
+
+    def preview_walk(self, target):
+        """Show only fully known routes. Do no pathfinding on a stationary cursor."""
+        g = self.game
+        lake = bool(target and g.tile(*target).seen and g.tile(*target).art == LAKE)
+        fire = bool(target and g.tile(*target).seen and g.tile(*target).obj in FIREPITS)
+        if (not target or g.route or g.job or g.boating or g.minute >= 720
+                or target == g.position or not (lake or fire or g.walkable(*target))):
+            self.preview_key, self.preview_steps = None, ()
+            return
+        t = g.tile(*target)
+        if not lake and not self.walk_only() and (t.unfinished or t.obj in (29, 38) or g.freshwater(t)):
+            self.preview_key, self.preview_steps = None, ()
+            return
+        key = g.changed, g.position, target
+        if key != self.preview_key:
+            self.preview_key = key
+            self.preview_steps = g.path(target, adjacent=lake or fire, known_only=True) or ()
+        for step in self.preview_steps:
+            last = step == self.preview_steps[-1]
+            if (last and not self.walk_only() and (find:=g.find_at(step))
+                    and self.object_at(self.pointer())==step):
+                step = g.pickup_aim(step,find,self.preview_steps)
+            pos = tuple(round(v) for v in self.to_screen(*g.world_position(*step)))
+            pg.draw.circle(self.screen, relief.INK, pos, 5 if last else 3)
+            pg.draw.circle(self.screen, relief.CREAM, pos, 4 if last else 2, 1 if last else 0)
+
+    def animal_at(self,pos):
+        for rect,home,image,start in reversed(getattr(self,"animal_hits",())):
+            if rect.collidepoint(pos) and home in self.game.animals:
+                point = int(pos[0]-rect.x),int(pos[1]-rect.y)
+                if image.get_at(point)!=image.get_colorkey() and not self.object_at(pos,start):
+                    return home
+
+    def object_at(self, pos, start=0):
+        for rect, tile, image in reversed(self.hitboxes[start:] if start else self.hitboxes):
+            if rect.collidepoint(pos):
+                local = int(pos[0] - rect.x), int(pos[1] - rect.y)
+                if image and (image.get_at(local).a==0 or image.get_at(local)==image.get_colorkey()):
+                    continue
+                return tile
+        return None
+
+    def inspected_tile(self):
+        pointer = self.pointer()
+        if (0 <= pointer[0] < 960 and 64 <= pointer[1] < 658
+                and not self.dragging and not chart.location(pointer, False)):
+            if self.walk_only():
+                return self.pick(pointer)
+            if self.animal_at(pointer):
+                return None
+            return self.object_at(pointer) or self.pick(pointer)
+        return None
+
+    def draw_elevation(self, compact=False):
+        pos=self.inspected_tile()
+        label="指向" if pos is not None else "选中"
+        if pos is None:
+            pos=self.selected
+        if not pos or not self.game.tile(*pos).seen:
+            return
+        tile=self.game.tile(*pos)
+        height = relief.target_metres(self.game, pos)
+        if pos == self.game.position:
+            label = "脚下"
+        if compact:
+            self.text(f"{label} {height} 米",1170,576,13,TEXT)
+            return
+        terrain = relief.caption(tile)
+        if tile.art in (0,2,4):
+            zone = habitats.zone(self.game.seed,*pos,tile)
+            terrain = habitats.NAMES[zone]
+            if tile.obj in TIMBER:
+                terrain = habitats.tree_name(self.game,*pos) + " · " + terrain
+            elif tile.obj == 34:
+                terrain = "大树 · " + terrain
+        summary = f"{label}  {terrain}  {height} 米"
+        if pos != self.game.position:
+            summary += f"   ·   {relief.relative(self.game, pos)}"
+        size = 14 if self.assets.font(14).size(summary)[0] <= 284 else 13
+        self.text(summary, 980, 601, size, TEXT)
+        if tile.kind:
+            self.text(f"坡面  {relief.height_range(tile)}    上坡方向",980,624,13,MUTED)
+            relief.arrow(self.screen,(1180,633),tile.kind)
+        elif tile.art==4 and tile.obj==-1 and tile.cache<0:
+            if self.game.find_at(pos) in (*forage.STORY,forage.MARK,forage.WOODPILE):
+                self.text("湿润平地  ·  先收好地上的物件",980,624,13,GOLD)
+            else:
+                self.text("湿润平地  ·  可用石锄开垦农田",980,624,13,GOLD)
+        else:
+            self.text("右键拖动视角    滚轮缩放    空格回到人物", 980, 624, 13, MUTED)
 
     def toggle_map(self):
         if self.game.state != "play":
@@ -719,11 +1216,22 @@ class App:
         self.dragging = False
         self.map_open = not self.map_open
 
+    def nearby_find(self):
+        g = self.game
+        if self.selected != g.position or g.boating:
+            return None
+        t = g.tile(*g.position)
+        if t.obj != -1 or t.cache >= 0 or g.find_at(g.position):
+            return None
+        return next((p for p in g.neighbors(*g.position) if g.find_at(p)),None)
+
     def interact(self):
         t = self.game.tile(*self.selected)
         action = "search"
         if self.game.boating and t.art != 1:
             action = "land"
+        elif self.game.find_at(self.selected):
+            action = "gather"
         elif t.cache >= 0:
             action = "open"
         elif t.unfinished:
@@ -734,20 +1242,20 @@ class App:
             action = "light"
         elif t.obj == 40:
             action = "board"
-        elif t.obj in (25, 26, 27, 28):
-            action = "chop"
-        elif t.obj == 34:
-            self.set_tab("建造")
-            self.game.notify("这棵大树可以搭建树屋，从梯子开始。")
-            return
+        elif t.obj in TREES:
+            action = "search"
         elif t.obj in (29, 38):
             action = "eat"
         elif self.game.freshwater(t):
             action = "drink"
+        elif (near := self.nearby_find()):
+            self.selected = near
+            action = "gather"
         self.command(action)
 
     def enter_journey(self, game):
         self.game = game
+        self.handwork = False
         self.active_journey = True
         self.selected = game.position
         self.camera = list(self.focus_position())
@@ -756,7 +1264,9 @@ class App:
         self.actionbar = ActionBar()
         self.buttons.clear()
         self.hitboxes.clear()
+        self.animal_hits = []
         self.chart_cache.clear()
+        self.preview_key, self.preview_steps = None, ()
         self.set_tab("行动")
         self.terrain_key = None
         self.save_error = ""
@@ -929,10 +1439,12 @@ class App:
         self.text("睡前嘀咕 · 滚轮翻阅", 145, 445, 12, MUTED)
         pg.draw.rect(self.screen, CARD, (755, 203, 380, 230))
         self.text("今日收获", 781, 222, 16, GOLD)
+        rows = max(5,(len(self.game.journal.loot)+1)//2)
+        spacing = min(28,163//rows)
         for index, (item, count) in enumerate(self.game.journal.loot.items()):
-            x = 781 + index // 5 * 170
-            y = 265 + index % 5 * 28
-            self.text(f"{NAMES.get(item, '物资')}   +{count}", x, y, 14)
+            x = 781 + index // rows * 170
+            y = 254 + index % rows * spacing
+            self.text(f"{NAMES.get(item, '物资')}   +{count}", x, y, max(11,min(14,spacing-3)))
         pg.draw.rect(self.screen, CARD, (145, 480, 990, 100))
         self.text(self.game.journal.closing(self.game), 165, 493, 16, GOLD, 945)
         if self.game.state_time >= 4:
@@ -973,18 +1485,22 @@ class App:
             paused = bool(self.menu or self.map_open or not self.focused)
             if not paused:
                 keys = pg.key.get_pressed()
+                self.game.sneaking = bool(keys[pg.K_LSHIFT] or keys[pg.K_RSHIFT]
+                                          or pg.K_LSHIFT in held or pg.K_RSHIFT in held)
                 dx = int(keys[pg.K_d] or keys[pg.K_RIGHT] or pg.K_d in held or pg.K_RIGHT in held) - int(keys[pg.K_a] or keys[pg.K_LEFT] or pg.K_a in held or pg.K_LEFT in held)
                 dy = int(keys[pg.K_s] or keys[pg.K_DOWN] or pg.K_s in held or pg.K_DOWN in held) - int(keys[pg.K_w] or keys[pg.K_UP] or pg.K_w in held or pg.K_UP in held)
-                self.walking = self.game.keyboard(dx, dy, dt)
+                # Let the short reach or swing complete when F is pressed mid-stride.
+                if not (self.game.job and self.game.job.name == "catch"):
+                    self.walking = self.game.keyboard(dx, dy, dt)
                 if self.walking:
                     self.selected = self.game.position
                 if dx or dy:
-                    self.direction = 52 if dx > 0 else 50 if dx < 0 else 53 if dy > 0 else 51
+                    self.direction = actor.heading(dx,dy)
                 elif self.game.route:
-                    target = project(*self.game.route[0])
+                    target = project(*self.game.route_aim())
                     current = project(self.game.x, self.game.y)
                     vx, vy = target[0] - current[0], target[1] - current[1]
-                    self.direction = (52 if vx > 0 else 50) if abs(vx) >= abs(vy) else (53 if vy > 0 else 51)
+                    self.direction = actor.heading(vx,vy)
                 was_intro = self.game.state == "intro"
                 self.game.update(dt)
                 if was_intro:
@@ -1000,7 +1516,7 @@ class App:
                     self.autosave_time = 0
                 if new_day:
                     self.journal_scroll = 0
-                if self.walking or self.game.route:
+                if self.walking or self.game.route or self.game.approaching_pickup():
                     wx, wy = self.game.world_position()
                     factor = min(1, dt * 6)
                     self.camera[0] += (wx - self.camera[0]) * factor
@@ -1068,12 +1584,16 @@ class App:
         elif not self.menu and self.game.state == "play":
             if key == pg.K_m:
                 self.toggle_map()
+            elif key == pg.K_h:
+                self.toggle_contours()
             elif key == pg.K_SPACE:
                 self.recenter()
             elif self.map_open:
                 return
             elif key == pg.K_e and not self.map_open:
                 self.interact()
+            elif key == pg.K_f:
+                self.game.request("catch",critters.closest(self.game))
             elif key in (pg.K_b, pg.K_i, pg.K_c):
                 self.set_tab({pg.K_b: "建造", pg.K_i: "背包", pg.K_c: "制作"}[key])
             elif key == pg.K_j:
@@ -1102,7 +1622,7 @@ class App:
                 if pg.Rect(972, 95, 304, 52).collidepoint(self.pointer()):
                     self.fire_scroll = max(0, self.fire_scroll - event.y)
                 elif self.pointer()[0] >= 960:
-                    step = {"建造": 85, "制作": 88}.get(self.tab, 32)
+                    step = {"建造": 85, "制作": 80}.get(self.tab, 32)
                     self.scroll = max(0, min(self.scroll_limit(), self.scroll - event.y * step))
                     self.buttons.clear()
                 else:
@@ -1129,25 +1649,25 @@ class App:
                     self.toggle_map()
                     return
                 if not self.menu and self.game.state == "play" and pos[0] < 960 and 64 < pos[1] < 658:
-                    target = None
-                    object_hit = False
-                    for rect, tile, image in reversed(self.hitboxes):
-                        if rect.collidepoint(pos):
-                            local = int(pos[0] - rect.x), int(pos[1] - rect.y)
-                            if image and image.get_colorkey() and image.get_at(local) == image.get_colorkey():
-                                continue
-                            target = tile
-                            object_hit = True
-                            break
+                    walk_only = self.walk_only()
+                    if not walk_only and not self.game.boating and (home := self.animal_at(pos)):
+                        self.game.request("catch",home)
+                        return
+                    target = None if walk_only else self.object_at(pos)
+                    object_hit = target is not None
                     target = target or self.pick(pos)
                     if target and self.game.tile(*target).seen:
                         self.selected = target
                         t = self.game.tile(*target)
-                        if t.unfinished:
+                        if walk_only:
+                            self.game.move_to(target)
+                        elif object_hit and self.game.find_at(target):
+                            self.game.request("gather",target)
+                        elif t.unfinished:
                             self.command("build")
                         elif object_hit and t.obj in (29, 38):
                             self.game.request("eat", target)
-                        elif object_hit and self.game.freshwater(t):
+                        elif t.art == LAKE or (object_hit and self.game.freshwater(t)):
                             self.game.request("drink", target)
                         else:
                             self.game.move_to(target)

@@ -43,7 +43,10 @@ def import_save(source, destination):
         raise ValueError("旧存档中的人物位置无效")
     if not all(math.isfinite(v) and 0 <= v <= 100 for v in guy.resources):
         raise ValueError("旧存档中的资源数值无效")
-    game = Game(0)
+    game = Game(0, generate=False)
+    game.tiles = [[None] * 60 for _ in range(60)]
+    game.river = []
+    game.intro_wreck = [guy.pos.x, guy.pos.y]
     game.x, game.y = guy.pos.x, guy.pos.y
     game.water, game.food, game.health = guy.resources
     game.inventory = {i: int(n) for i, n in enumerate(guy.inventory) if n > 0}
@@ -63,6 +66,10 @@ def import_save(source, destination):
                 t.fire_id = game.next_fire
                 game.next_fire += 1
             game.tiles[x][y] = t
+            if 1 <= t.obj <= 24:
+                game.river.append([x, y])
+            if t.obj == 36:
+                game.intro_wreck = [x, y]
     offset = count + ct.sizeof(NativeGuy)
     game.boating = bool(raw[offset])
     offset += 1 + 4 + 4 + 1 + 2 + 1
@@ -140,6 +147,12 @@ def import_save(source, destination):
                 raise ValueError("旧存档中的火堆记录无效")
             game.tile(index % 60, index // 60).fire_id = fire_id
         game.next_fire = next_id
+    from .forage import seed_finds
+    game.irrigate()
+    seed_finds(game)
+    from .critters import populate
+    populate(game)
+    game.clear_old_firepit()
     game.notify("旧版地图、人物、背包、建筑和补给已导入独立旅程。")
     game.changed += 1
     game.save(destination)
