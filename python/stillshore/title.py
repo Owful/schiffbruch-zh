@@ -4,7 +4,7 @@ from random import Random
 
 import pygame as pg
 
-from . import actor, hearth
+from . import actor, flora, hearth, seasons
 
 
 def mix(a, b, f):
@@ -48,7 +48,7 @@ class Shore:
         pg.draw.polygon(s, (82, 107, 107), [(53, 122), (72, 114), (77, 115), (90, 108), (103, 110),
                                            (113, 107), (127, 114), (132, 113), (154, 122)])
         pg.draw.polygon(s, (54, 86, 91), [(210, 122), (227, 116), (234, 117), (252, 109), (269, 117), (269, 122)])
-        self.island = land = pg.Surface(s.get_size(), pg.SRCALPHA)
+        land = pg.Surface(s.get_size(), pg.SRCALPHA)
         coast = [(57, 165), (81, 152), (85, 147), (124, 138), (148, 141), (175, 138),
                  (216, 147), (228, 154), (251, 159), (264, 168), (237, 176), (202, 177),
                  (179, 183), (146, 181), (121, 176), (84, 175)]
@@ -62,10 +62,20 @@ class Shore:
                 pg.draw.line(land, mix(land.get_at((x, y))[:3], (62, 61, 42), rng.random() * .3),
                              (x, y), (x + rng.randrange(3), y))
 
-    def draw(self, screen, elapsed):
+        self.shores = []
+        for season,tint in enumerate(((146,193,76),(59,159,77),(212,121,38),(218,234,244))):
+            shore = land.copy()
+            for y in range(138,184):
+                for x in range(57,265):
+                    c = land.get_at((x,y))
+                    if c.a and c.g>c.r and c.b<c.g:
+                        shore.set_at((x,y),mix(c,tint,.78 if season==seasons.WINTER else .56))
+            self.shores.append(shore)
+
+    def draw(self, screen, elapsed, season=seasons.SUMMER):
         tick = int(elapsed * 10)
-        if self.tick != tick:
-            self.tick = tick
+        if self.tick != (tick,season):
+            self.tick = tick,season
             s = self.art.copy()
             for x, y, phase in self.stars:
                 s.set_at((x, y), mix(s.get_at((x, y)), (255, 238, 203), .54 + .35 * math.sin(phase + elapsed)))
@@ -74,14 +84,17 @@ class Shore:
                 tint = (243, 180, 112) if abs(x - 203) < (y - 95) * .24 else (114, 184, 177)
                 color = mix(s.get_at((x, y)), tint, (.38 + .26 * wave) * (231 - y) / 109)
                 pg.draw.line(s, color, (x, y), (x + n + round(wave * 2), y))
-            s.blit(self.island, (0, 0))
+            s.blit(self.shores[season], (0, 0))
             def prop(item, x, y, scale=1, frame=0):
-                sprite = pg.transform.scale_by(self.assets.sprite(item, frame), scale)
+                art = self.assets.sprite(item,frame)
+                sprite = pg.transform.scale_by(art if item==40 else flora.foliage(art,season),scale)
                 s.blit(sprite, sprite.get_rect(midbottom=(x, y)))
-            for i, (item, x, y, scale) in enumerate(((26, 140, 148, 1.55), (34, 110, 153, 2.1),
-                                                      (27, 86, 159, 1.35), (29, 125, 157, 1.3),
-                                                      (25, 215, 154, 1.6), (28, 230, 163, 1.2))):
-                prop(item, x, y, scale, (tick // 6 + i) % 4 if item != 29 else 2)
+            for i, (name,x,y,scale) in enumerate((("水杉",140,148,1.34),("阔叶树",109,153,1.92),
+                                                  ("海桐",83,159,1.1),("蓝花楹",216,150,1.28),
+                                                  ("榕树",237,163,.74))):
+                tree = flora.tree(name,i,(tick//5+i)%4,season)
+                tree = pg.transform.scale_by(tree,scale)
+                s.blit(tree,tree.get_rect(midbottom=(x,y)))
             prop(39, 149, 161, 1.8)
             prop(29, 100, 167, 1.25, 2)
             traveller = actor.travel(56,elapsed)
@@ -92,5 +105,19 @@ class Shore:
             for i in range(4):
                 rise = (tick + i * 6) % 25
                 s.set_at((178 + rise // 4 + i % 2, 146 - rise), (254, 204, 114))
+            if season==seasons.SUMMER:
+                for i in range(14):
+                    x = round(94+i*11+6*math.cos(elapsed+i))
+                    y = round(144+11*math.sin(i*5+elapsed*.57))
+                    v = .5+.5*math.sin(i*8+elapsed*2)
+                    s.set_at((x,y),mix(s.get_at((x,y)),(246,255,133),v))
+            else:
+                snow = season==seasons.WINTER
+                for i in range(64 if snow else 14):
+                    y = round(50+(37*i+elapsed*(9+i%6))%118) if snow else round(99+(37*i+elapsed*11)%61)
+                    x = round(79+i*47%161+5*math.sin(elapsed+i)-.13*(y-110))
+                    if math.hypot(x-160,y-120)<106:
+                        color = "#e9faff" if snow else "#fdb7c2" if season==seasons.SPRING else "#ffb44f"
+                        pg.draw.line(s,color,(x,y),(x+int(not snow),y+i%2))
             self.image = pg.transform.scale_by(s, 2)
         screen.blit(self.image, (602, 102))

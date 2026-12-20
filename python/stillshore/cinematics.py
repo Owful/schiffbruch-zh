@@ -67,7 +67,7 @@ def start_rescue(game):
     from .model import project
     if game.state != "play":
         return False
-    if game.boating:
+    if game.boating or game.swimming:
         game.notify("先靠岸，再向救援船发出信号。")
         return False
     if game.signal < 360000:
@@ -133,3 +133,6 @@ def advance_rescue(game, dt):
         game.x, game.y = unproject(*position)
     elif move_toward(scene["ship"], scene["outer"], dt * 75):
         game.state = "credits"
+        from .forage import CHIME
+        if game.lamp_site and game.own(CHIME):
+            game.audio_events.append("归岸风铃")

@@ -5,6 +5,7 @@ import math
 from random import Random
 
 from . import forage as f
+from . import seasons
 from .timing import catch_impact
 
 NET = {"沙蟹": f.CRAB_NET, "蜻蜓": f.BUG_NET, "粉蝶": f.BUG_NET}
@@ -40,7 +41,8 @@ class Animal:
         return round(self.x), round(self.y)
 
     def visible(self, g):
-        return (self.until <= g.day and (not g.weather or self.name == "沙蟹")
+        return (self.until <= g.day and (self.name=="沙蟹" or
+                (not g.weather and g.season!=seasons.WINTER and not seasons.bloom(g)))
                 and g.tile(*self.point).seen)
 
     def opacity(self, g):
@@ -51,6 +53,8 @@ class Animal:
                 return max(0.,1.-2*self.progress)
             if not g.tile(*self.origin).seen:
                 return max(0.,2*self.progress-1)
+        if self.name!="沙蟹":
+            return seasons.rise(seasons.YEAR[g.season].sunset-g.minute,0,18)
         return 1.
 
     def distance(self, g):
@@ -182,7 +186,8 @@ def escape(g,home,a):
 
 
 def move(g,home,a,dt):
-    if dt<=0 or a.until>g.day or (g.weather and a.name!="沙蟹"):
+    if dt<=0 or a.until>g.day or (a.name!="沙蟹" and
+            (g.weather or g.season==seasons.WINTER or seasons.bloom(g))):
         return
     if not a.visible(g) and home==a.goal and (a.x,a.y)==home:
         return
@@ -284,7 +289,7 @@ def advance(g,dt):
 
 
 def closest(g):
-    if g.boating:
+    if g.boating or g.swimming:
         return None
     return min((p for p,a in g.animals.items() if a.opacity(g)>.25 and a.distance(g)<=NET_REACH),
                key=lambda p:g.animals[p].distance(g), default=None)
@@ -292,6 +297,8 @@ def closest(g):
 
 def request(g,home):
     from .model import Job
+    if g.swimming or g.state!="play" or g.minute>=seasons.BEDTIME:
+        return False
     if g.job and g.job.name=="catch":
         return False
     a = g.animals.get(home)

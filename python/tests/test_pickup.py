@@ -162,10 +162,10 @@ class PickupTests(unittest.TestCase):
         p = (31,30)
         g.tile(*p).obj = 25
         g.inventory[C["ROHAXT"]] = 1
-        g.minute = 716
+        g.minute = 896
         self.assertTrue(g.request("chop",p))
         until(g,lambda: g.job and g.job.name=="gather")
-        self.assertEqual(g.minute,720)
+        self.assertEqual(g.minute,900)
         self.assertEqual(g.find_at(p),f.WOODPILE)
         self.assertFalse(g.own(144))
         until(g,lambda: g.job.hit)

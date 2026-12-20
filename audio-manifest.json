@@ -1145,6 +1145,63 @@
       "rms_dbfs": -23.74,
       "sha256": "da689205e15600d3edb2d344cf227a010fdb44898143f577e54237aa427af2ed",
       "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_220.wav",
+      "purpose": "craft / 220",
+      "sources": [
+        "Kenney RPG Audio/bookFlip3.ogg",
+        "Kenney RPG Audio/cloth3.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/handleCoins2.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "Kenney RPG Audio/metalPot2.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 3.12,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -26.34,
+      "sha256": "f90b72a551bc6713190ca4850b5feb6a89ac591edb4b6de1d1caec461de78b44",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_224.wav",
+      "purpose": "craft / 224",
+      "sources": [
+        "Kenney RPG Audio/bookFlip1.ogg",
+        "Kenney RPG Audio/chop.ogg",
+        "Kenney RPG Audio/clothBelt2.ogg",
+        "Kenney RPG Audio/handleSmallLeather.ogg",
+        "Kenney RPG Audio/handleSmallLeather2.ogg",
+        "hammer.wav",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.79,
+      "peak_dbfs": -3.74,
+      "rms_dbfs": -26.76,
+      "sha256": "093989877f0562af1fe2b1e54474b9c7c1c3711548d7f1a01650122ddb0c2279",
+      "license": "CC0-1.0"
+    },
+    {
+      "file": "field_craft_225.wav",
+      "purpose": "craft / 225",
+      "sources": [
+        "Kenney RPG Audio/cloth1.ogg",
+        "Kenney RPG Audio/cloth2.ogg",
+        "feuer.ogg",
+        "synthesized friction",
+        "synthesized resonances"
+      ],
+      "loop": false,
+      "seconds": 1.75,
+      "peak_dbfs": -6.12,
+      "rms_dbfs": -23.74,
+      "sha256": "91f74e77c5abd22e2ca78776c256accca4d5427c772bf4b0842bb1df18408fa0",
+      "license": "CC0-1.0"
     }
   ],
   "inputs": [

@@ -1,33 +1,41 @@
 """Handwork and island finds. Seeded separately from survival and terrain."""
 from random import Random
+from . import seasons
 
 DRIFT, SHELL, REED, HERB, RESIN, FLINT, CAP = range(190,197)
 BALM, RATION, KINDLING, MAT, BASKET, STRIKER, MARK, CHIME = range(200,208)
 BOTTLE, BELL, TAG = range(210,213)
 CRAB_NET, BUG_NET, CRAB, ROAST = range(214,218)
 WOODPILE = 218  # Only dropped by a cut tree. Never spawned or put in the pack.
+MOON, LANTERN = 219,220
+FRUIT, COCONUT, FISH, TORCH, GRILLED = 221,222,223,224,225
 MATERIALS = {143:"树枝",144:"原木",145:"石头",147:"棕叶",149:"藤蔓"}
 NAMES = {DRIFT:"漂木", SHELL:"扇贝壳", REED:"芦苇", HERB:"药草", RESIN:"松脂",
          FLINT:"燧石", CAP:"山菇", BALM:"草药膏", RATION:"烤菇包", KINDLING:"松脂柴束",
-         MAT:"芦苇睡垫", BASKET:"藤编采集篮", STRIKER:"燧石生火器", MARK:"贝壳路标",
+         MOON:"月露花", LANTERN:"月露灯", MAT:"芦苇睡垫", BASKET:"藤编采集篮", STRIKER:"燧石生火器", MARK:"贝壳路标",
          BOTTLE:"漂流瓶", BELL:"小铜铃", TAG:"刻字木牌", CHIME:"归岸风铃",
          CRAB_NET:"抄蟹网", BUG_NET:"捕虫网", CRAB:"沙蟹", ROAST:"烤沙蟹", WOODPILE:"木料", **MATERIALS}
+NAMES.update({FRUIT:"野果",COCONUT:"椰果",FISH:"鲜鱼",TORCH:"松脂火把",GRILLED:"烤鱼"})
 RECIPES = {
     BALM: {HERB:2,SHELL:1}, RATION: {CAP:2,147:1},
+    LANTERN: {MOON:1,SHELL:1,149:1}, TORCH:{143:1,RESIN:1}, GRILLED:{FISH:1},
     CRAB_NET: {143:2,149:2,147:1}, BUG_NET: {143:1,149:1,REED:2},
     ROAST: {CRAB:1}, KINDLING: {DRIFT:1,RESIN:1},
     MARK: {DRIFT:1,SHELL:1}, MAT: {REED:3,149:1}, BASKET: {REED:2,149:2,143:1},
     STRIKER: {FLINT:2,DRIFT:1,RESIN:1}, CHIME: {BELL:1,TAG:1,SHELL:2},
 }
 USES = {
+    TORCH:'背包点燃，晴夜照明 120 秒',GRILLED:'近火烤制，饱食 +24',
+    LANTERN:"入夜自动照路，月露花在药草上开",
     CRAB_NET:"自动用于捞沙蟹，触及邻格", BUG_NET:"自动用于捕蜻蜓和粉蝶",
     ROAST:"近火制作，饱食 +22",
     BALM:"背包涂抹，生命 +18", RATION:"近火制作，饱食 +26", KINDLING:"添柴，燃料 +240",
     MARK:"标记脚下，可回收", MAT:"露宿少损失 12 生命", BASKET:"采植物时多收一份",
     STRIKER:"可反复点燃篝火", CHIME:"集齐三件遗物，信号快 25%",
 }
-STACK = (BALM,RATION,KINDLING,MARK,ROAST)
+STACK = (BALM,RATION,KINDLING,MARK,ROAST,TORCH,GRILLED)
 USABLE = {BALM:"涂抹",RATION:"食用",MARK:"立路标",ROAST:"食用"}
+USABLE.update({FRUIT:"食用",COCONUT:"打开",TORCH:"点燃",GRILLED:"食用"})
 PLANTS = (REED,HERB,CAP,147,149)
 RENEWABLE = (*PLANTS,DRIFT,SHELL)
 SOURCES = {DRIFT:"沙滩",SHELL:"潮线",REED:"水边",HERB:"草甸",RESIN:"林中",
@@ -131,7 +139,7 @@ def seed_finds(g, *, reserved=()):
 def blocked(g,item):
     if item == CHIME and not all(i in g.memories for i in STORY):
         return "先找齐三件遗物，线索见手记。"
-    if item in (RATION,ROAST) and not any(g.tile(*p).obj == 35 and g.tile(*p).fuel > 0
+    if item in (RATION,ROAST,GRILLED) and not any(g.tile(*p).obj == 35 and g.tile(*p).fuel > 0
                                   for p in (g.position,*g.neighbors(*g.position))):
         return NAMES[item]+"要在燃烧的篝火旁制作。"
     return ""
@@ -140,10 +148,19 @@ def blocked(g,item):
 def use_problem(g,item):
     if item not in USABLE or not g.own(item):
         return "背包中没有这件物品。"
-    if item == BALM and g.health >= 100 or item in (RATION,ROAST) and g.food >= 100:
+    if item == BALM and g.health >= 100 or item in (RATION,ROAST,GRILLED) and g.food >= 100:
         return "状态已满，先留着吧。"
+    if item==TORCH:
+        if g.own(LANTERN) or g.torch:
+            return "已有照明，先留着这支火把。"
+        if not seasons.bloom(g):
+            return "等日落后再点火把。"
+    if item in (FRUIT,COCONUT) and g.food>=100 and g.water>=100:
+        return "现在不饿也不渴，先留着吧。"
     if item == MARK:
         t = g.tile(*g.position)
+        if g.position == g.lamp_site:
+            return "岸灯已经标在海图上了。"
         if g.position in g.regrow and not g.find_at(g.position):
             return "这里会重新出现物资，请换一处空地立路标。"
         if t.art not in (0,2,4) or t.obj != -1 or t.cache >= 0 or g.position in g.finds:
@@ -165,6 +182,8 @@ def collect(g,job):
         g.notify("拾取 原木 ×2，树枝 ×1")
         return True
     count = 2 if item in PLANTS and g.own(BASKET) else 1
+    if item==CAP and g.season==seasons.AUTUMN:
+        count += 1
     if item == MARK:
         del g.finds[p]
         g.inventory[item] = g.inventory.get(item,0)+1
@@ -184,6 +203,12 @@ def collect(g,job):
         g.journal.mark("gather")
         g.journal.gathered += count
         g.notify(f"拾取 {NAMES[item]} ×{count}。")
+        if item==HERB and seasons.bloom(g):
+            job.variant = 1
+            g.gain(MOON,1)
+            g.journal.gathered += 1
+            g.journal.mark("moonflower")
+            g.notify(f"药草 ×{count}、月露花 ×1  ·  可在「制作 → 野外手工」编一盏月露灯。")
     return True
 
 
@@ -197,7 +222,16 @@ def use(g,item):
         g.health = min(100,g.health+18)
         g.journal.mark("care")
         g.notify("涂上药膏，恢复了些体力。")
-    elif item in (RATION,ROAST):
+    elif item in (FRUIT,COCONUT):
+        food,water = g.food,g.water
+        g.food = min(100,food+(14 if item==FRUIT else 10))
+        g.water = min(100,water+(4 if item==FRUIT else 18))
+        g.journal.mark("food")
+        g.notify(f"{NAMES[item]}  ·  饱食 +{round(g.food-food)}，水分 +{round(g.water-water)}。")
+    elif item==TORCH:
+        g.torch = 120.
+        g.notify('松脂火把点燃了。雨雪天烧得更快，下水会熄灭。')
+    elif item in (RATION,ROAST,GRILLED):
         g.food = min(100,g.food+(26 if item==RATION else 22))
         g.journal.mark("food")
         g.notify("吃了一份"+NAMES[item]+"。")

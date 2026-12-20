@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import struct
 
+from . import beacon
 from .model import C, DATA, Game, Job, RECIPES, TOOLS, Tile
 
 
@@ -152,8 +153,11 @@ def import_save(source, destination):
     seed_finds(game)
     from .critters import populate
     populate(game)
+    from . import garden
+    garden.seed(game)
     game.clear_old_firepit()
     game.notify("旧版地图、人物、背包、建筑和补给已导入独立旅程。")
     game.changed += 1
+    beacon.restore(game,{})
     game.save(destination)
     return game

@@ -9,8 +9,8 @@ from .model import BUILD_WORK, FIREPITS, LAKE, TREES, TRUNKS
 
 ORIGIN = O
 ACTIONS = {"search","gather","fish","drink","fill","catch","eat","use","bandage",
-           "craft","chop","destroy","open","build","dig","light","feed","rest",
-           "hunt","board","land"}
+           "craft","chop","destroy","open","build","dig","plant","uproot","light","feed","rest",
+           "hunt","board","land","beacon"}
 
 
 def water_target(g,job):
@@ -139,7 +139,7 @@ def search(s,t,kind,variant,boat):
         stamp(s,cel(".Yb","bTo",".b."),p.hand-V(0,2))
 
 
-def fishing(s,t,water,boat):
+def fishing(s,t,water,boat,grade=0):
     # Raise, load the rod, cast, watch the float, strike, reel, unhook and pack.
     hold = pulse(t,.014,.102,.895,.98)
     cast = ease(t,.14,.26)
@@ -196,7 +196,8 @@ def fishing(s,t,water,boat):
         if .765<t:
             line(s,EDGE,p.other,fish,3)
             line(s,"#ffbb75",p.other,fish)
-        stamp(s,cel(".kk.","kwEk","klek",".Ek.","k.k"),fish-V(1,0))
+        catch = cel(".kk.","kwEk","klek",".Ek.","k.k")
+        stamp(s,pg.transform.scale_by(catch,1+grade*.48),fish-V(1+grade,0))
         dot(s,INK,fish+V(1,1))
         dot(s,"#88debf",fish+V(round(math.sin(t*106)*2),4))
 
@@ -213,7 +214,7 @@ def catch_pose(t,net,boat=False):
 def provisions(s,t,job,boat):
     name = job.name
     if name=="use":
-        name = {forage.BALM:"bandage", forage.MARK:"mark"}.get(job.product,"eat")
+        name = {forage.BALM:"bandage", forage.MARK:"mark",forage.TORCH:'light'}.get(job.product,"eat")
     work = pulse(t,.015,.27,.74,.976)
     dip = name in ("mark","feed","light","fill") or name=="drink" and job.product!=180
     low = work*(1-ease(t,.34,.64)) if name=="drink" else work
@@ -235,7 +236,11 @@ def provisions(s,t,job,boat):
         elif name=="drink":
             prop = cel(".b..","klk.","kEek","kddk",".kk.")
         else:
-            prop = cel(".e.", "crc","rRr",".b.") if job.name=="eat" else cel(".TTb","bttt",".bb.")
+            if job.product in (forage.FRUIT,forage.COCONUT,forage.GRILLED):
+                from .keepsakes import icon
+                prop = pg.transform.scale(icon(job.product),(7,6))
+            else:
+                prop = cel(".e.", "crc","rRr",".b.") if job.name=="eat" else cel(".TTb","bttt",".bb.")
     elif name=="bandage":
         p.other = p.other.lerp(p.chest+V(3,3),work)
         p.hand = p.hand.lerp(p.other+V(-2+wave,-1+wave),work)
@@ -249,6 +254,7 @@ def provisions(s,t,job,boat):
         p.hand = p.hand.lerp(O+V(7, -3+wave),work)
         p.other = p.other.lerp(O+V(8,-4),work)
         if name=="light":
+            prop = cel(".oo.", "oYYo", ".tt.", ".bb.", ".bb.", ".tb.")
             for i in range(4):
                 f = (t*4+i*.22)%1
                 if .27<t<.83:
@@ -287,7 +293,11 @@ def workbench(s,t,job):
             art = ("ktTTtk","ktvttk","kvttvk",".kkkk.")
             if item in (181,forage.BALM):
                 art = (".wwlw","wllwl","lwwll",".uuu.")
-            elif item in (forage.RATION,forage.ROAST):
+            elif item==forage.TORCH:
+                art = ("....ttT","...ttTo","..ttobb",".tTb...","bb.....")
+            elif item==forage.LANTERN:
+                art = ("..yy..",".ykky.","kyyyyk","kEwwEk","kdEEdk",".tyyt.")
+            elif item in (forage.RATION,forage.ROAST,forage.GRILLED):
                 art = (".Ttv.","tTtto","eEEed",".ndd.")
             elif item in (forage.BUG_NET,forage.CRAB_NET,forage.BASKET):
                 art = ("yYYYYy","l.l..l",".ll.l.",".l.ll.","..ll..")
@@ -295,13 +305,43 @@ def workbench(s,t,job):
             dot(s,"#ffcf92",p.hand+V(1,0))
 
 
+def salvage(s,t,install):
+    """Drive the stake or break the clasp, then lower the tool and reach."""
+    hits = timing.LAMP_TAPS if install else timing.BOX_HITS
+    reach = pulse(t,.02 if install else .13,hits[0]-.05,hits[-1]+.02,hits[-1]+.09)
+    drop = max(pulse(t,h-.074,h,h+.02,h+.095) for h in hits)
+    lift = pulse(t,.42,.56,.82,.96) if install else pulse(t,.755,.803,.84,.90)
+    high = pulse(t,.54,.70,.87,.96) if install else 0
+    p = Pose((.44+.32*drop)*reach+(.78-.77*high)*lift,
+             (.65+1.7*drop)*reach+2.2*lift,look="side")
+    p.sway = -drop
+    angle = math.radians(74-(67 if install else 84)*drop)
+    axis = V(math.cos(angle),-math.sin(angle))
+    hand = p.chest+V(4+1.9*drop,-5+drop*(-1 if install else 4))
+    p.hand = p.hand.lerp(hand,reach)
+    p.other = p.other.lerp(hand+axis*2,reach)
+    mount = O+V(11,-8-13*high if install else -13)
+    p.hand = p.hand.lerp(mount,lift)
+    p.other = p.other.lerp(mount+V(1,-3),lift)
+    p.draw(s)
+    if reach>.1:
+        tip = p.hand+axis*6*reach
+        n = V(-axis.y,axis.x)*2
+        line(s,INK,p.hand-axis*2,tip,3)
+        line(s,"#df9852",p.hand-axis*2,tip)
+        line(s,INK,tip-n,tip+n,5)
+        line(s,"#72888d",tip-n,tip+n,3)
+        line(s,"#c8d9c7",tip-n,tip)
+        line(s,"#ffc27f",p.hand,p.hand+V(1,0),2)
+
+
 def tool(s,t,job,elapsed):
     action = job.name
     axe = action=="destroy"
-    spade = action=="dig" or action=="build" and job.product==38
+    spade = action in ("dig","plant","uproot") or action=="build" and job.product==38
     # Contact is tied to the existing impact samples, including the heavier
     # downbeat in the looping woodcutting recording.
-    cycle = .61533 if axe else .80 if action=="open" else .86 if spade else .62
+    cycle = .61533 if axe else .86 if spade else .62
     lead = .12 if axe else .14 if spade else .24
     phase = ((elapsed-lead)/cycle+.54)%1
     drop = track(phase,(0,.45),(.30,0),(.54,1),(.63,.96),(.78,.69),(1,.45))
@@ -375,7 +415,7 @@ def settle(s,t,*,faint=False):
     p.draw(s)
 
 
-def inspect_tree(s,t,variant):
+def inspect_tree(s,t,variant,item=143):
     # Brace against the bark, reach for a branch, follow what falls, then
     # sweep the litter around the roots, staying on the same side of the trunk.
     touch = pulse(t,.105,.225,.69,.79)
@@ -399,8 +439,9 @@ def inspect_tree(s,t,variant):
     p.hand = p.hand.lerp(O+V(6+sweep*2,-1.5-abs(sweep)),reach)
     p.hand = p.hand.lerp(p.chest+V(5,-1),look)
     p.draw(s)
-    if .68<t<.89:
-        stamp(s,cel("....ltk",".t.tt..",".Ttb...","to....."),p.hand-V(2,2))
+    if item and .68<t<.89:
+        from .keepsakes import icon
+        stamp(s,pg.transform.scale(icon(item),(9,8)),p.hand-V(4,4))
     trace(s,O+V(8,-1),(t-.62)/.15,"forest",-1)
 
 
@@ -513,7 +554,7 @@ def stance(g,job,face):
     """Local foot placement for a timed gesture. Never change the navigation grid."""
     tree = by_tree(g,job)
     fire = by_fire(g,job)
-    if not (tree or fire or job.name in ("chop","open","destroy","build","dig","eat")):
+    if not (tree or fire or job.name in ("chop","open","destroy","build","dig","eat","uproot","plant")):
         return V(),None
     dx,dy = target_offset(g,job)
     elapsed,total = work_clock(g,job)
@@ -537,6 +578,9 @@ def stance(g,job,face):
         # Stay on the rim, including while lighting a previously cold hearth.
         reach,y = 17., 7. if dy<0 else -7.
         start,stop = .18,.82
+    elif job.name=="open":
+        reach,y = 14.,2.
+        start,stop = .16,.88
     elif job.name=="destroy":
         reach = 9.
     raw = V(dx-side*reach,dy+y)
@@ -560,7 +604,14 @@ def by_fire(g,job):
 
 
 def target_offset(g,job):
-    if job.name=="gather":
+    if job.name in ("uproot","plant"):
+        from . import ecology
+        if job.target in g.roots or job.name=="plant" and g.plant and g.plant.kind in ecology.TREES:
+            return V(g.world_position(*g.tree_root(*job.target)))-g.world_position()
+        if g.tile(*job.target).obj==29 or job.name=="plant" and g.plant and g.plant.kind==29:
+            return V(g.bush_root(*job.target))-g.world_position()
+        return V(g.world_position(*g.find_root(job.target,-1)))-g.world_position()
+    if job.name in ("gather","beacon"):
         offset = g.find_root(job.target,job.product)
     elif job.aim:
         offset = job.aim
@@ -618,7 +669,9 @@ def frame(g,job):
         pose,_,_ = pickup_pose(g,job)
         pose.draw(s)
     elif by_tree(g,job):
-        inspect_tree(s,t,job.variant)
+        from .ecology import stock
+        items = stock(g,job.target)
+        inspect_tree(s,timing.tree_progress(job),job.variant,items[0] if items else None)
     elif job.name=="eat":
         harvest(s,t,g.tile(*job.target).obj==38)
     elif job.name in ("light","feed"):
@@ -632,10 +685,12 @@ def frame(g,job):
         water = water_target(g,job)
         water.x = abs(water.x)/WIDTH
         water.y /= HEIGHT
-        fishing(s,t,water,g.boating)
+        fishing(s,t,water,g.boating,job.grade)
     elif job.name=="craft":
         workbench(s,t,job)
-    elif job.name in ("open","build","dig","destroy"):
+    elif job.name in ("open","beacon"):
+        salvage(s,t,job.name=="beacon")
+    elif job.name in ("build","dig","destroy","uproot","plant"):
         tool(s,t,job,elapsed)
     elif job.name=="hunt":
         sling(s,t)

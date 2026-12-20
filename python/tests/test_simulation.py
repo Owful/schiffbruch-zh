@@ -138,7 +138,7 @@ class SimulationTests(unittest.TestCase):
     def test_sleep_walks_to_tent_and_clears_daily_facts(self):
         game = self.world()
         game.tile(32, 30).obj = 39
-        game.minute = 720
+        game.minute = 900
         for _ in range(100):
             game.update(.1)
             if game.state == "night":

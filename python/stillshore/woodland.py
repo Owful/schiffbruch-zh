@@ -1,15 +1,16 @@
 """Environmental animation at native pixel resolution. Origin at trunk base."""
 import math
+from functools import lru_cache
 import pygame as pg
 
-from . import flora, habitats, keepsakes, forage, scenery, timing
+from . import ecology, flora, habitats, keepsakes, forage, scenery, timing
 from .actor import V, xy, ease, pulse
 from .model import TIMBER
 
 
-def leaf(s,p,name,n):
+def leaf(s,p,name,n,season):
     x,y = xy(p)
-    palette = flora.LEAVES.get(name,flora.BARK)
+    palette = flora.palette(name,season) or flora.BARK
     if name=="枯木":
         pg.draw.line(s,flora.BARK[1],(x-1,y-1),(x+1,y),2)
         s.set_at((x,y-1),flora.BARK[3])
@@ -23,7 +24,7 @@ def leaf(s,p,name,n):
         pg.draw.line(s,palette[4],(x-d,y),(x+d,y-1))
 
 
-def litter(s,root,name,t,side,count,span):
+def litter(s,root,name,t,side,count,span,season):
     for j in range(count):
         u = (t-.056*(j%5))/(.48+.046*(j%4))
         if not 0<=u<1.36:
@@ -32,7 +33,7 @@ def litter(s,root,name,t,side,count,span):
         x = side*((j*11%17-8)*.58 + end*span*((j*5)%9)/8)
         x += 2.45*math.sin(j*2+end*8)
         y = -(1-end)*(14+3*(j%4))+1-(j%3)
-        leaf(s,root+V(x,y),name,j+int(u*6))
+        leaf(s,root+V(x,y),name,j+int(u*6),season)
 
 
 def tilted(s,top,pivot,angle,dy=0):
@@ -44,7 +45,50 @@ def tilted(s,top,pivot,angle,dy=0):
     s.blit(image,image.get_rect(center=xy(anchor)))
 
 
-def rustle(s,base,root,name,u,side,variant):
+@lru_cache(1024)
+def laden(base,items):
+    if not items:
+        return base
+    s = base.copy()
+    x,y = s.get_width()//2, s.get_height()-26
+    for j,item in enumerate(items):
+        k = len(items)-1-j
+        u,v = x+(-4,5,-8,9)[k],y+(2,0,-4,-2)[k]
+        if item==149:
+            pts = [(u,v),(u+1,v+4),(u-1,v+7),(u+1,v+11),(u,v+14)]
+            pg.draw.lines(s,"#203f32",False,pts,2)
+            pg.draw.lines(s,"#acc648",False,pts)
+            for a,b in pts[1:]:
+                pg.draw.line(s,"#72ad37",(a,b),(a-2,b-1),2)
+        elif item in (forage.FRUIT,forage.COCONUT):
+            pg.draw.line(s,"#593924",(u,v-1),(u,v+2))
+            pg.draw.circle(s,"#4e2f1e",(u,v+3),3)
+            pg.draw.circle(s,"#ef5236" if item==forage.FRUIT else "#bc762c",(u,v+3),2)
+            s.set_at((u-1,v+2),"#ffdb82")
+        elif item==143:
+            pg.draw.lines(s,"#553625",False,[(u,v),(u+2,v+5),(u+5,v+3)],2)
+            pg.draw.line(s,"#cc8d52",(u,v),(u+1,v+4))
+        else:
+            s.blit(pg.transform.scale(keepsakes.icon(item),(6,6)),(u-3,v+1))
+    return s
+
+
+@lru_cache(160)
+def shoot(name,stage,season):
+    s = pg.Surface((41,45),pg.SRCALPHA)
+    pg.draw.ellipse(s,"#4b4b36",(12,40,17,4))
+    pg.draw.rect(s,"#643821",(16,36,9,7))
+    pg.draw.line(s,"#bc743b",(18,37),(18,42),2)
+    pg.draw.ellipse(s,"#44281c",(15,34,11,6))
+    pg.draw.ellipse(s,"#edb367",(16,35,9,4))
+    pg.draw.ellipse(s,"#b16635",(18,36,5,2))
+    if stage:
+        tree = pg.transform.scale_by(flora.tree(name,2,0,season),(.23,.39,.59,.72)[stage-1])
+        s.blit(tree,tree.get_rect(midbottom=(21,39)))
+    return s
+
+
+def rustle(s,base,root,name,u,side,variant,season,drops):
     pull = pulse(u,.216,.297,.318,.406)
     release = max(0,u-.317)
     bend = (-2.1*pull+1.9*math.sin(release*52)*math.exp(-release*11))*side
@@ -63,38 +107,42 @@ def rustle(s,base,root,name,u,side,variant):
         a = root+V(0,-15)
         tip = a+V(-side*(1.6+pull),2.6-(variant%2)+3*pull)*pulse(u,.06,.16,.46,.54)
         pg.draw.line(s,flora.BARK[1],xy(a),xy(tip),2)
-        leaf(s,tip,name,variant)
-    litter(s,root,name,(u-.307)*3,-side,7+variant%2,11)
-    litter(s,root,name,(u-.345)*3,side,4,9)
+        leaf(s,tip,name,variant,season)
+    litter(s,root,name,(u-.307)*3,-side,7+variant%2,11,season)
+    litter(s,root,name,(u-.345)*3,side,4,9,season)
     if .317<u<.68:
-        # The same forked twig then travels up in the player's hand.
-        drop = min(1.,(u-.317)/.216)
-        bounce = math.sin(min(1.,max(0.,u-.533)/.076)*math.pi)
-        pos = root+V(-side*(2+2*drop),-12+12*drop**2-1.9*bounce)
-        axis = V(2*side,-1).rotate((drop-1)*side*132)
-        pg.draw.line(s,"#613820",xy(pos-axis),xy(pos+axis),2)
-        pg.draw.line(s,"#ffc176",xy(pos-axis),xy(pos+axis))
-        pg.draw.line(s,"#df994b",xy(pos),xy(pos+V(-side,-2)))
+        for j,item in enumerate(drops):
+            drop = min(1.,max(0.,(u-.317-.016*j)/.205))
+            bounce = math.sin(min(1.,max(0.,u-.54)/.08)*math.pi)
+            pos = root+V(-side*(3+2*drop)+4*j,-22+22*drop**2-2*bounce)
+            pic = pg.transform.scale(keepsakes.icon(item),(8,7))
+            s.blit(pic,pic.get_rect(midbottom=xy(pos)))
 
 
 def performance(g,job,clock,assets):
     x,y = job.target
     obj = g.tile(x,y).obj
     if obj not in (*TIMBER,34):
-        obj = job.product if job.product in TIMBER else TIMBER[0]
+        obj = job.product if job.product in (*TIMBER,34) else TIMBER[0]
     n = scenery.variation(g.seed,x,y)
     name = habitats.tree_name(g,x,y,obj) if obj in TIMBER else "榕树"
     frame = int(clock*2+n*.37)%4
-    if obj==34:
-        tree = assets.sprite(34,0)
+    if obj==34 and job.name=="search":
+        tree = flora.foliage(assets.sprite(34,0),g.season)
     else:
-        tree = flora.tree(name,n%6,frame if job.name=="search" else 0)
+        tree = flora.tree(name,n%6,frame if job.name=="search" else 0,g.season)
     side = 1 if g.world_position(*g.tree_root(x,y))[0]>=g.world_position()[0] else -1
     s = pg.Surface((117,105),pg.SRCALPHA)
     root = V(58,76)
     if job.name=="search":
-        rustle(s,tree,root,name,job.elapsed/job.duration,side,job.variant)
+        items = ecology.stock(g,job.target)
+        u = timing.tree_progress(job)
+        drops = items[:1+job.grade]
+        tree = laden(tree,items if u<.317 else items[len(drops):])
+        rustle(s,tree,root,name,u,side,job.variant,g.season,drops)
         return s,root
+    if obj in TIMBER:
+        tree = laden(tree,ecology.stock(g,job.target))
     when = timing.chop_time(job)
     fall = when-timing.BREAK
     ground = when-timing.LAND
@@ -131,7 +179,7 @@ def performance(g,job,clock,assets):
             tilted(layer,top,root-V(0,4),angle,1.8*f-bounce)
             layer.set_alpha(round(255*(1-ease(ground,.22,.54))))
             s.blit(layer,(0,0))
-        litter(s,root+V(12*side,0),name,ground+.11,side,11,19)
+        litter(s,root+V(12*side,0),name,ground+.11,side,11,19,g.season)
         if 0<=ground<.53:
             for j in range(13):
                 u = ground/.53

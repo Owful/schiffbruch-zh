@@ -58,14 +58,14 @@ def frame(stage,n,weather=0,boost=0):
         pg.draw.ellipse(s,"#e59851" if lit else "#bf8249",(a[0]-1,a[1]-1,3,3))
     if lit:
         wind = (1.4,3.4,5.3)[weather]+math.sin(phase)*1.8
-        height = 4+stage*2.92+boost*1.5
+        height = (4+stage*2.92+boost*1.5)*exposure(weather)
         for i,offset in enumerate((-3.5,3.5,0)):
             wave = phase*2+i*2.4
             h = height*(.62 if i!=2 else 1)*(.94+.115*math.sin(wave)+.07*math.sin(3*wave))
-            w = (1.4+.52*stage)*(1.2 if i==2 else .87)
+            w = (1.4+.52*stage)*(1.2 if i==2 else .87)*exposure(weather)**.55
             tongue(s,x+offset,y+1,h,w,wind+math.sin(wave)*2,math.cos(wave)*1.65,
                    ("#b63324","#f95a19","#ffaa23","#fff393"))
-        tongue(s,x,y+1,3+stage*1.28,2+.25*stage,wind*.31,math.sin(phase*4),
+        tongue(s,x,y+1,(3+stage*1.28)*exposure(weather),2+.25*stage,wind*.31,math.sin(phase*4),
                ("#ffb526","#ffe05a","#fff4ba"))
         for j in range(2+stage+boost):
             u = (n/24*(1+j%2)+j*.381)%1.
@@ -87,6 +87,15 @@ def glow(stage,pulse):
     return s
 
 
+def exposure(weather):
+    return (1.,.71,.49)[weather]
+
+
+@lru_cache(96)
+def halo(stage,pulse,weather):
+    return pg.transform.scale_by(glow(stage,pulse),exposure(weather))
+
+
 def fire(t,clock,weather,job=None):
     stage = min(5,max(1,math.ceil(t.fuel/160))) if t.obj==35 else 0
     tick = int(clock*15+t.fire_id*7)%24
@@ -97,4 +106,4 @@ def fire(t,clock,weather,job=None):
             stage = min(5,1+int((u-.48)*11))
         elif job.name=="feed" and stage:
             boost = max(0,round(3*math.sin(math.pi*min(1.,max(0.,u-.49)/.51))))
-    return frame(stage,tick,weather,boost),glow(stage,tick//4) if stage else None
+    return frame(stage,tick,weather,boost),halo(stage,tick//4,weather) if stage else None

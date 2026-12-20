@@ -121,7 +121,7 @@ class FullGameTests(unittest.TestCase):
             self.assertEqual(game.tile(31, 30).obj, product)
             self.assertEqual(game.trunk_bounds(31, 30), trunk)
             self.assertFalse(game.tile(31, 30).unfinished)
-        game.minute = 720
+        game.minute = 900
         for _ in range(150):
             game.update(.1)
             if game.state == "sleep_enter":
@@ -152,7 +152,7 @@ class FullGameTests(unittest.TestCase):
     def test_day_end_waits_for_work_and_narrates_actual_completion(self):
         game = Game(7)
         game.finish_intro()
-        game.minute = 719
+        game.minute = 899
         game.inventory = {143: 3, 145: 3}
         self.assertTrue(game.request("craft", product=C["ROHAXT"]))
         for _ in range(65):

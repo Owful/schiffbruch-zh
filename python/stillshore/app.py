@@ -12,7 +12,7 @@ import time
 import pygame as pg
 
 from . import __version__, activities, actor, chart, critters, flora, foley, forage, habitats, keepsakes, relief, scenery, wildlife
-from . import hearth, woodland
+from . import beacon, dusk, ecology, hearth, rhythm, seasons, shorelight, woodland, waters, garden
 from .model import BUILDINGS, BUILD_WORK, C, DATA, FIREPITS, Game, LAKE, MATERIALS, NAMES, RECIPES, TIMBER, TREES, TRUNKS, project, unproject
 from .actionbar import ActionBar
 from .journeys import backups, describe, snapshot
@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ASSET_ROOT
 BG, CARD, GOLD, TEXT, MUTED = (16, 37, 42), (26, 48, 52), (224, 197, 139), (222, 234, 224), (145, 170, 161)
 
-LABELS = {"search": "搜索周围", "eat": "吃东西", "drink": "喝淡水", "fill": "装满水壶",
-          "chop": "砍伐树木", "fish": "钓鱼", "hunt": "捕鸟", "open": "砸开补给",
+LABELS = {"ashore":"游回岸边","swim":"下水游泳","scoop":"徒手捞鱼  F","search": "搜索周围", "eat": "吃东西", "drink": "喝淡水", "fill": "装满水壶",
+          "chop": "砍伐树木", "fish": "钓鱼", "hunt": "捕鸟", "open": "砸开补给", "beacon": "修建岸灯",
           "light": "点燃篝火", "feed": "添加木材", "build": "继续建造", "rest": "休息片刻",
           "board": "登上独木舟", "land": "靠岸", "dig": "挖掘宝藏", "bandage": "使用绷带", "destroy": "拆除建筑"}
 
@@ -113,6 +113,7 @@ class Audio:
         # SDL quantizes volume to 1/128. Accumulate sub-step changes here
         # so a fade can start from silence even at high frame rates.
         self.ambient_levels = [0.0] * 6
+        self.cricket_level = 0.
         self.music_level = 0.0
         self.settings_path = Path(folder) / "audio.json"
         if self.settings_path.exists():
@@ -127,6 +128,9 @@ class Audio:
                 if path.suffix.lower() in (".ogg", ".wav"):
                     self.sounds[path.name] = pg.mixer.Sound(str(path))
             pg.mixer.set_num_channels(12)
+            self.sounds["夜虫"] = pg.mixer.Sound(file=keepsakes.crickets())
+            pg.mixer.Channel(9).set_volume(0)
+            pg.mixer.Channel(9).play(self.sounds["夜虫"], loops=-1)
             for channel, name in enumerate(("brandung.ogg", "wald.ogg", "rain.ogg", "feuer.ogg", "fluss.ogg", "sturm.ogg")):
                 pg.mixer.Channel(channel).play(self.sounds[name], loops=-1)
                 pg.mixer.Channel(channel).set_volume(0)
@@ -155,13 +159,19 @@ class Audio:
                 if key:
                     nearby[key] = max(nearby[key], strength)
         gain = 0 if paused else .5 * self.mix["环境"]
-        targets = (nearby["sea"] * .65, nearby["trees"] * .4, .8 if game.weather else 0,
-                   nearby["fire"], nearby["river"] * .8, .6 if game.weather == 2 else 0)
+        night = seasons.light(game.season,game.minute)[1]
+        snow = game.season==seasons.WINTER
+        targets = (nearby["sea"] * .65, nearby["trees"] * .4*(1-night)*(.18 if snow else 1),
+                   .8 if game.weather and not snow else 0, nearby["fire"], nearby["river"] * .8,
+                   .6 if game.weather == 2 and not snow else 0)
         for index, target in enumerate(targets):
             target *= gain
             self.ambient_levels[index] += (target - self.ambient_levels[index]) * min(1, dt * 2)
             pg.mixer.Channel(index).set_volume(self.ambient_levels[index])
-        volume = (0 if paused else .08 if game.state == "night" else .3) * self.mix["音乐"]
+        chorus = .31 * gain * seasons.insects(game) if game.state=="play" else 0
+        self.cricket_level += (chorus-self.cricket_level)*min(1,dt*2)
+        pg.mixer.Channel(9).set_volume(self.cricket_level)
+        volume = (0 if paused else .08 if game.state == "night" else .3-.16*night) * self.mix["音乐"]
         self.music_level += (volume - self.music_level) * min(1, dt)
         pg.mixer.music.set_volume(self.music_level)
         job = game.job if not paused else None
@@ -215,6 +225,7 @@ class App:
         self.save_dir = Path(save_dir) if save_dir else SAVE_ROOT
         self.assets, self.audio = Assets(), Audio(self.save_dir)
         self.shore = Shore(self.assets, BG)
+        self.first_season = seasons.SPRING
         self.game = Game(seed)
         self.clock = pg.time.Clock()
         self.native_keys = None
@@ -233,7 +244,9 @@ class App:
         self.backup_labels = {}
         self.backup_page = 0
         self.walking = False
+        self.transplant = False
         self.tab = "行动"
+        self.reset_notes()
         self.handwork = False
         self.selected = self.game.position
         self.zoom = 1.5
@@ -359,7 +372,8 @@ class App:
         x0 = math.floor((self.camera[0] - 480 / self.zoom) / 100) * 100
         y0 = math.floor((self.camera[1] - 296 / self.zoom) / 100) * 100
         heights = getattr(self, "contours", False)
-        key = id(self.game), self.game.changed, x0, y0, round(self.zoom, 4), heights
+        season = self.game.season
+        key = id(self.game), self.game.changed, x0, y0, round(self.zoom, 4), heights, season, waters.flow(self.game)
         if key == self.terrain_key:
             return
         self.terrain_key = key
@@ -393,20 +407,25 @@ class App:
                 elif (t.art in (0, 4) and (t.kind or t.height)) or (t.art == 2 and not t.kind):
                     zone = habitats.zone(self.game.seed,x,y,t)
                     plain = not heights and not t.kind and t.height > 0
-                    relief.paint(self.terrain,t,x,y,(u,v),heights,None if plain else zone)
+                    relief.paint(self.terrain,t,x,y,(u,v),heights,None if plain else zone,season)
                     if plain:
                         edges = habitats.adjacent_zones(self.game,x,y,zone)
-                        self.terrain.blit(relief.transition(zone,*edges),(u,v+16))
+                        self.terrain.blit(relief.transition(zone,*edges,season),(u,v+16))
                         if t.art == 4:
                             mask = sum(1<<k for k,h in enumerate(edges) if h==habitats.MARSH)
                             self.terrain.blit(relief.bank_soil(mask,n%6),(u,v+16))
                     if not heights and (t.obj < 0 or t.obj in TREES) and not self.game.find_at((x,y)):
                         fx, fy = self.game.world_position(x,y)
                         if not t.kind or (zone == habitats.ROCK and n%3) or n%4 == 0:
-                            stamp = scenery.cover(zone,n%64,t.obj >= 0 or t.cache >= 0)
+                            stamp = scenery.cover(zone,n%64,t.obj >= 0 or t.cache >= 0,season,(x,y) in self.game.flowers and t.obj==-1)
                             cover.append((stamp,(round(fx-x0)-24,round(fy-y0)-20)))
+                    if not heights and t.obj==-1 and t.cache<0 and not self.game.find_at((x,y)):
+                        items = ecology.stock(self.game,(x,y))
+                        if items:
+                            fx,fy = self.game.world_position(x,y)
+                            cover.append((scenery.traces(items,n%12),(round(fx-x0)-22,round(fy-y0)-12)))
                     if 1 <= t.obj <= 18 and t.offset is None:
-                        banks.append((scenery.riverbed(t.obj,t.reverse,scenery.river_keys(self.game,x,y)),(u,v)))
+                        banks.append((scenery.riverbed(t.obj,t.reverse,scenery.river_keys(self.game,x,y),waters.flow(self.game)),(u,v)))
                 else:
                     sx, sy = t.kind * 54, 176 if t.art == 0 else 0
                     if t.art in (1, 2, 3) and t.kind == 0:
@@ -447,7 +466,17 @@ class App:
         clock = self.elapsed
         picture = None
         alpha = 1.
-        if g.state=="crossing":
+        if job and job.name in ("swim","ashore"):
+            u = actor.ease(job.elapsed/job.duration,0,1)
+            tx,ty = g.world_position(*job.target)
+            face = 56 if tx<px else 57
+            px,py = px+u*(tx-px),py+u*(ty-py)
+            depth = py+.2
+            picture = actor.swimming(clock,face==56,u if job.name=="swim" else 1-u)
+        elif g.swimming:
+            reach = actor.pulse(job.elapsed/job.duration,.38,.57,.73,.9) if job and job.name=="scoop" else 0
+            picture = actor.swimming(clock,face==56 and not reach,1.,reach)
+        elif g.state=="crossing":
             scene = g.cinematic
             u = min(1,scene["elapsed"]/scene["duration"])
             start,end = scene["start"],scene["end"]
@@ -510,11 +539,13 @@ class App:
             depth = py+.3
             if activities.by_tree(g,job) or job.name=="chop":
                 depth = max(depth,g.world_position(*g.tree_root(*job.target))[1]+.3)
-            elif job.name=="gather":
+            elif job.name in ("gather","beacon"):
                 depth = max(depth,py+activities.target_offset(g,job).y+.3)
         if picture is None:
             picture = actor.travel(face,clock,moving=moving,quiet=g.sneaking,boat=boat)
         sx,sy = self.to_screen(px,py)
+        if hasattr(self,"light") and g.state in ("play","critical","rescue_walk"):
+            self.light.traveller((sx,sy),not g.swimming and g.own(forage.LANTERN),moving,face,g.torch>0 and seasons.bloom(g))
         if boat:
             hull = pg.transform.scale_by(self.assets.canoe(int(clock*4)),self.zoom)
             rect = hull.get_rect(midbottom=(round(sx),round(sy+7*self.zoom)))
@@ -536,7 +567,8 @@ class App:
             pose,centre,scale = activities.pickup_pose(g,job)
             side = -1 if face==56 else 1
             cx,cy = self.to_screen(px+centre.x*side,py+centre.y+10*scale)
-            held = pg.transform.scale_by(keepsakes.pick_mask(job.product),self.zoom*scale)
+            item = forage.MOON if job.product==forage.HERB and job.variant==1 else job.product
+            held = pg.transform.scale_by(keepsakes.pick_mask(item),self.zoom*scale)
             rect = held.get_rect(midbottom=(round(cx),round(cy)))
             hand = actor.on_island(pose.hand-actor.O)
             finger = self.to_screen(px+hand.x*side,py+hand.y)
@@ -548,20 +580,17 @@ class App:
         return bounds
 
     def draw_world(self):
+        if not hasattr(self,"light"):
+            self.light = dusk.Light()
+        light = self.light
+        light.begin(self)
         self.build_terrain()
         self.screen.fill(BG)
         self.screen.set_clip((0, 64, 960, 594))
         self.screen.blit(self.scaled_terrain, tuple(round(v) for v in self.to_screen(*self.terrain_origin)))
         scenery.glints(self.screen,self.glints,self.zoom,self.view_origin(),self.elapsed)
         scenery.surf(self.screen,self.waves,self.zoom,self.view_origin(),self.elapsed)
-        if self.game.state == "play":
-            for n, p in enumerate(self.game.known_route()):
-                queued = self.game.queued
-                if queued and queued.name=="gather" and n==len(self.game.route)-1:
-                    p = queued.aim
-                point = tuple(round(v) for v in self.to_screen(*self.game.world_position(*p)))
-                pg.draw.circle(self.screen, (47, 69, 53), point, 3)
-                pg.draw.circle(self.screen, (255, 231, 165), point, 2 if n < len(self.game.route) - 1 else 3)
+        season = self.game.season
         sprites = []
         self.fire_centres = []
         walk_only = self.walk_only()
@@ -592,6 +621,11 @@ class App:
                 if not (-180 < sx < 1120 and -180 < sy < 820):
                     continue
                 job = self.game.job if self.game.job and self.game.job.target==(x,y) else None
+                if t.art in (1,LAKE):
+                    if light.night and t.obj in (0,-1):
+                        light.ripple(scenery.variation(self.game.seed,x,y),sx,sy)
+                elif light.insects or season in (seasons.SPRING,seasons.AUTUMN):
+                    light.habitat(self.game,x,y,(sx,sy))
                 if job and (job.name=="chop" or activities.by_tree(self.game,job)):
                     root = self.game.world_position(*self.game.tree_root(x,y))
                     art,pivot = woodland.performance(self.game,job,self.elapsed,self.assets)
@@ -603,32 +637,60 @@ class App:
                     wx,wy = self.game.world_position(x,y)
                     if glow:
                         self.fire_centres.append((wx,wy))
+                        size = .55+.09*min(5,max(1,math.ceil(t.fuel/160)))
+                        size *= hearth.exposure(self.game.weather)
+                        light.emitter("fire",self.to_screen(wx,wy-4),size+.025*math.sin(self.elapsed*9+x))
                         halo = pg.transform.scale_by(glow,self.zoom)
                         self.screen.blit(halo,halo.get_rect(center=self.to_screen(wx,wy)))
                     px,py = self.to_screen(wx-hearth.ROOT[0],wy-hearth.ROOT[1])
                     sprites.append((wy,pg.transform.scale_by(art,self.zoom),(round(px),round(py)),(x,y)))
                 elif t.cache >= 0:
-                    box = pg.Rect(sx - 9 * self.zoom, sy - 12 * self.zoom, 18 * self.zoom, 12 * self.zoom)
-                    sprites.append((wy, "cache", box, (x, y)))
+                    progress = job.elapsed/job.duration if job and job.name=="open" else 0
+                    pic = shorelight.crate(t.cache%len(beacon.PARTS),self.elapsed,progress)
+                    pos = round(sx-18*self.zoom),round(sy-32*self.zoom)
+                    sprites.append((wy,pg.transform.scale_by(pic,self.zoom),pos,(x,y)))
+                elif self.game.lamp_site==(x,y) or (job and job.name=="beacon" and job.elapsed):
+                    wx,wy = self.game.world_position(*self.game.find_root((x,y),-1))
+                    progress = 1 if self.game.lamp_site else job.elapsed/job.duration
+                    if progress>=.81:
+                        light.emitter("lamp",self.to_screen(wx,wy-17))
+                        aura = shorelight.halo(round(4+2*math.sin(self.elapsed*4)))
+                        glow = pg.transform.scale_by(aura,self.zoom)
+                        self.screen.blit(glow,glow.get_rect(center=self.to_screen(wx,wy-17)))
+                    pic = shorelight.lantern(self.elapsed,progress)
+                    px,py = self.to_screen(wx-14,wy-29)
+                    sprites.append((wy-.2,pg.transform.scale_by(pic,self.zoom),(round(px),round(py)),(x,y)))
                 elif (item := self.game.find_at((x,y))) is not None:
                     wx,wy = self.game.world_position(*self.game.find_root((x,y),item))
                     n = scenery.variation(self.game.seed,x,y)
-                    pic = keepsakes.ground(item,self.elapsed+n*.13)
+                    phase = self.elapsed+n*.13
+                    pic = keepsakes.ground(item,phase)
+                    if item==forage.HERB and seasons.bloom(self.game):
+                        pic = keepsakes.ground(forage.MOON,phase)
+                        light.emitter("bloom",self.to_screen(wx,wy-10),1+.08*math.sin(phase*2))
                     image = pg.transform.scale_by(pic,self.zoom)
                     px,py = self.to_screen(wx,wy)
                     box = image.get_rect(midbottom=(round(px),round(py+3*self.zoom)))
                     sprites.append((wy-.2,image,box.topleft,(x,y)))
+                elif (x,y) in self.game.roots and t.obj==-1:
+                    root = self.game.roots[x,y]
+                    art = woodland.shoot(root.name,int(root.age*4),season)
+                    wx,wy = self.game.world_position(*self.game.tree_root(x,y))
+                    px,py = self.to_screen(wx-20,wy-43)
+                    sprites.append((wy,pg.transform.scale_by(art,self.zoom),(round(px),round(py)),(x,y)))
                 elif t.obj in TIMBER:
                     wx, wy = self.game.world_position(*self.game.tree_root(x,y))
                     n = scenery.variation(self.game.seed,x,y)
                     name = habitats.tree_name(self.game,x,y)
-                    tree = flora.tree(name,n%6,int(self.elapsed*2+n*.37)%4)
+                    tree = flora.tree(name,n%6,int(self.elapsed*2+n*.37)%4,season)
+                    tree = woodland.laden(tree,ecology.stock(self.game,(x,y)))
                     image = pg.transform.scale_by(tree,self.zoom)
                     px, py = self.to_screen(wx-20,wy-43)
                     sprites.append((wy,image,(round(px),round(py)),(x,y)))
                 elif 1 <= t.obj <= 18 and t.offset is None:
                     joins = scenery.connections(self.game,x,y) if not t.kind else 0
-                    water = scenery.stream(t.obj,t.reverse,int(self.elapsed*8)%8,joins,scenery.river_keys(self.game,x,y))
+                    flow = waters.flow(self.game)
+                    water = scenery.stream(t.obj,t.reverse,int(self.elapsed*(8+flow))%8,joins,scenery.river_keys(self.game,x,y),flow)
                     image = pg.transform.scale_by(water,self.zoom)
                     px, py = self.to_screen(wx-28,wy-30)
                     sprites.append((wy-64,image,(round(px),round(py)),(x,y)))
@@ -643,7 +705,7 @@ class App:
                     if t.reverse and t.obj <= 24:
                         frame = max(1, meta[5]) - 1 - frame % max(1, meta[5])
                     if t.obj in (29, 38) and not t.unfinished:
-                        frame = max(0, meta[5] - 1) if t.crop <= 0 else 0
+                        frame = max(0, meta[5] - 1) if t.crop <= 0 else int(t.obj==29 and t.crop<42)
                         if job and job.name=="eat" and job.elapsed/job.duration>=.38:
                             frame = 0
                     if t.unfinished:
@@ -662,6 +724,14 @@ class App:
                             wx, wy = self.game.bush_root(x,y)
                             ox, oy = 27 - meta[3] / 2, 34 - meta[4]
                         px, py = self.to_screen(wx - 27 + ox, wy - 29 + oy)
+                        if t.obj in (29,34,39,43,44,45):
+                            sprite = flora.foliage(sprite,season)
+                        if t.obj==34:
+                            sprite = woodland.laden(sprite,ecology.stock(self.game,(x,y)))
+                        if t.obj in (39,45) and not t.unfinished and light.night>.12:
+                            sprite = dusk.window(sprite,t.obj,True)
+                            u,v = (5,14) if t.obj==39 else (25,20)
+                            light.emitter("door",(px+u*self.zoom,py+v*self.zoom))
                         if job and job.name=="eat" and t.obj==29:
                             u = job.elapsed/job.duration
                             pull = actor.pulse(u,.269,.36,.377,.45)
@@ -670,10 +740,7 @@ class App:
                         image = pg.transform.scale(sprite, (round(sprite.get_width()*self.zoom),
                                                               round(sprite.get_height()*self.zoom)))
                         sprites.append((wy, image, (round(px), round(py)), (x, y)))
-        if self.selected and self.game.state != "intro" and self.game.tile(*self.selected).seen:
-            points=[self.to_screen(*p) for p in self.game.polygon(*self.selected)]
-            pg.draw.polygon(self.screen, relief.INK, points, 2)
-            pg.draw.polygon(self.screen, (255,235,169), points, 1)
+        waters.draw_fish(self)
         actor_rect = self.draw_traveller(sprites)
         for depth, image, position, tile in sorted(sprites, key=lambda item: item[0]):
             if tile and len(tile)==1:
@@ -681,43 +748,52 @@ class App:
                 if self.game.animals[tile[0]].opacity(self.game)>.25:
                     self.animal_hits.append((image.get_rect(topleft=position),tile[0],image,len(self.hitboxes)))
                 continue
-            if isinstance(image, str):
-                pg.draw.rect(self.screen, (124, 82, 46), position)
-                pg.draw.rect(self.screen, GOLD, position, 1)
-                pg.draw.line(self.screen, (73, 49, 33), position.midtop, position.midbottom, 2)
-                rect = position
-            else:
-                rect = image.get_rect(topleft=position)
-                # Fade the foreground crown only where it could hide the player.
-                # Keep the original colour key for sprite picking through gaps.
-                if tile and self.game.tile(*tile).obj in TRUNKS and not (
-                        self.game.job and self.game.job.target==tile and self.game.job.name in ("chop","search")):
-                    if walk_only:
-                        image.set_alpha(64)
-                    elif (actor_rect and depth > self.game.world_position()[1] and
-                          rect.collidepoint(actor_rect.centerx, actor_rect.centery)):
-                        image.set_alpha(108)
-                self.screen.blit(image, position)
+            rect = image.get_rect(topleft=position)
+            # Fade only the crown, preserving the colour key for picking.
+            if tile and self.game.tile(*tile).obj in TRUNKS and not (
+                    self.game.job and self.game.job.target==tile and self.game.job.name in ("chop","search")):
+                if walk_only:
+                    image.set_alpha(64)
+                elif (actor_rect and depth > self.game.world_position()[1] and
+                      rect.collidepoint(actor_rect.centerx, actor_rect.centery)):
+                    image.set_alpha(108)
+            self.screen.blit(image, position)
             if tile:
                 if (item := self.game.find_at(tile)):
                     # The shadow and sparkle belong to the picture only.
+                    if item==forage.HERB and seasons.bloom(self.game):
+                        item = forage.MOON
                     image = pg.transform.scale(keepsakes.pick_mask(item),rect.size)
-                self.hitboxes.append((rect, tile, None if isinstance(image, str) else image))
+                # A crate's cast shadow and the sparkle are not action targets.
+                if self.game.tile(*tile).cache>=0:
+                    image = pg.transform.scale(shorelight.box_mask(),rect.size)
+                self.hitboxes.append((rect, tile, image))
+        light.finish(self)
+        if self.selected and self.game.state != "intro" and self.game.tile(*self.selected).seen:
+            points=[self.to_screen(*p) for p in self.game.polygon(*self.selected)]
+            pg.draw.polygon(self.screen, relief.INK, points, 2)
+            pg.draw.polygon(self.screen, (255,235,169), points, 1)
+        if self.game.state == "play":
+            for n, p in enumerate(self.game.known_route()):
+                queued = self.game.queued
+                if queued and queued.name in ("gather","beacon") and n==len(self.game.route)-1:
+                    p = queued.aim
+                point = tuple(round(v) for v in self.to_screen(*self.game.world_position(*p)))
+                pg.draw.circle(self.screen, (47, 69, 53), point, 3)
+                pg.draw.circle(self.screen, (255, 231, 165), point, 2 if n < len(self.game.route) - 1 else 3)
         if self.game.state == "play" and hasattr(self, "window"):
             target = self.inspected_tile()
             self.preview_walk(target)
-            if target and target != self.selected and self.game.tile(*target).seen:
+            if target and (target != self.selected or self.game.plant) and self.game.tile(*target).seen:
                 corners = [self.to_screen(*p) for p in self.game.polygon(*target)]
+                marker = relief.CREAM
+                if self.game.plant and not (self.game.boating or self.game.swimming):
+                    marker = (218,112,87) if garden.problem(self.game,target) else (156,233,151) if garden.rating(self.game,target)[0]>=55 else GOLD
                 for i, vertex in enumerate(corners):
                     for neighbor in (corners[i-1], corners[(i+1)%4]):
                         tip = relief.blend(vertex, neighbor, .24)
                         pg.draw.line(self.screen, relief.INK, vertex, tip, 3)
-                        pg.draw.line(self.screen, relief.CREAM, vertex, tip, 1)
-        if self.game.weather:
-            for i in range(90 if self.game.weather == 1 else 180):
-                x = (i * 137 - self.elapsed * 95) % 960
-                y = (i * 79 + self.elapsed * 390) % 594 + 64
-                pg.draw.line(self.screen, (116, 152, 165), (x, y), (x - 4, y + 12), 1)
+                        pg.draw.line(self.screen, marker, vertex, tip, 1)
         if self.game.state == "intro":
             from .cinematics import intro_frame
             scene = intro_frame(self.game)
@@ -760,13 +836,20 @@ class App:
         return min(candidates, key=lambda p: math.dist(p, self.game.position)) if candidates else self.selected
 
     def command(self, action, product=-1):
+        if action in ("ashore","scoop"):
+            return self.game.request(action)
         target = self.nearby_target(action)
         if action == "drink" and product == 180:
             target = self.game.position
         if action == "use":
             target = self.game.position
+        if action=="swim" and not waters.open_water(self.game.tile(*target)):
+            if not any(waters.open_water(self.game.tile(*n)) for n in self.game.neighbors(*target)):
+                target = self.game.position
         if self.game.request(action, target, product) and action not in ("craft", "rest", "bandage","use") and product != 180:
             self.selected = target
+            if action=="plant":
+                self.game.notice_time = 0
 
     def recipe_list(self):
         return [i for i in RECIPES if (i in forage.RECIPES) == self.handwork]
@@ -828,7 +911,8 @@ class App:
             crop = "浆果丛" if t.obj == 29 else "农田"
             if t.obj == 38 and t.art != 4 and t.crop > 0:
                 return "农田 · 缺水，生长暂停"
-            return crop + (" · 已成熟" if t.crop <= 0 else f" · 约 {math.ceil(t.crop / (1.4 if self.game.weather else 1))} 秒成熟")
+            rate = seasons.growth(self.game.season,self.game.weather,t.obj)
+            return crop + (" · 已成熟" if t.crop <= 0 else f" · 约 {math.ceil(t.crop / rate)} 秒成熟")
         if self.game.freshwater(t):
             if t.art == LAKE:
                 return "湖泊 · 岸边可取淡水"
@@ -859,8 +943,7 @@ class App:
             pg.draw.rect(self.screen, CARD, (x, 43, 115, 4))
             tint = (223, 118, 92) if value <= 25 else (220, 180, 108) if value < 45 else (120, 169, 151)
             pg.draw.rect(self.screen, tint, (x, 43, 115 * value / 100, 4))
-        minute = int(self.game.minute)
-        self.text(f"第 {self.game.day} 天  {6 + minute // 60:02}:{minute % 60:02}  {('晴朗', '下雨', '风暴')[self.game.weather]}", 706, 20, 16, GOLD)
+        self.draw_clock()
         self.button("菜单 Esc", (1145, 12, 115, 40), lambda: setattr(self, "menu", "pause"))
         self.button("地图 M", (142, 12, 100, 40), self.toggle_map)
         if self.game.state == "play":
@@ -879,7 +962,9 @@ class App:
             for i, t in enumerate(fires[self.fire_scroll:self.fire_scroll + 2]):
                 seconds = math.ceil(t.fuel / self.game.fire_rate())
                 name = names[(t.fire_id - 1) * 7 % len(names)]
-                suffix = " 风雨加快" if self.game.weather else ""
+                suffix = '  风雪 · 光照缩小' if self.game.season==seasons.WINTER else '  风雨 · 光照缩小'
+                if not self.game.weather:
+                    suffix = ""
                 self.text(f"{name}·{t.fire_id}  {seconds//60}:{seconds%60:02}{suffix}", 980, 100 + i * 22, 13)
         else:
             self.text(self.objective(), 980, 99, 14, TEXT)
@@ -887,6 +972,8 @@ class App:
                 self.text(f"篝火 {len(fires)}  · 移来查看剩余时间", 980, 123, 13, MUTED)
         for i, tab in enumerate(("行动", "建造", "背包", "制作","手记")):
             self.button(tab, (975 + i * 59, 153, 56, 42), lambda t=tab: self.set_tab(t), active=tab == self.tab)
+        if len(self.game.lamp_parts)>getattr(self,"read_parts",0) and self.tab!="手记":
+            pg.draw.circle(self.screen,GOLD,(1259,161),4)
         self.screen.set_clip((972, 202, 306, 365))
         limit = self.scroll_limit()
         self.scroll = min(self.scroll, limit)
@@ -901,12 +988,37 @@ class App:
             found = near = None
         else:
             near = self.nearby_find()
-        if self.tab == "行动":
+        if self.tab=="行动" and self.game.swimming:
+            g = self.game
+            sea = g.swimming==waters.SEA
+            self.text("外海 · 浪急" if sea else "湖中 · 水静",982,y+6,21,GOLD)
+            self.text(f"体力  {math.ceil(g.stamina)} / 100",982,y+50,16,TEXT)
+            pg.draw.rect(self.screen,CARD,(982,y+81,274,6))
+            pg.draw.rect(self.screen,(242,150,99) if g.stamina<35 else (102,197,177),(982,y+81,2.74*g.stamina,6))
+            self.text("海浪耗力是湖中的 3.5 倍" if sea else "看准鱼影，游近后再出手。",982,y+103,15,MUTED)
+            self.button("徒手捞鱼  F",(980,y+151,279,44),lambda:g.request("scoop"),not g.returning)
+            self.button("游回岸边" if not g.returning else "正在返岸",(980,y+206,279,44),lambda:g.request("ashore"),not g.returning)
+            self.text("靠近金色区域时，按空格合掌。",982,y+274,15,TEXT)
+            self.text("体力不足或夜深时会自动返岸。",982,y+304,15,MUTED)
+        elif self.tab == "行动":
             actions = ["search", "eat", "drink", "rest", "chop", "fish", "hunt", "light", "dig"]
             for i, action in enumerate(actions):
-                self.button(LABELS[action], (980 + (i % 2) * 145, y + (i // 2) * 54, 136, 44), lambda a=action: self.command(a))
-            self.button("眺望救援", (980, y + 282, 280, 44), self.call_rescue, self.game.signal >= 360000)
-            self.text("E 拾取   ·   Shift 轻步靠近   ·   F 捕捉",984,539,13,MUTED)
+                wait = ecology.wait_label(self.game,self.selected) if action=="search" else ""
+                label = "摇树搜索" if action=="search" and t.obj in TREES else LABELS[action]
+                self.button(wait or label,(980+(i%2)*145,y+(i//2)*54,136,44),lambda a=action:self.command(a),not wait)
+            self.button("下水游泳" if self.game.stamina>=35 else f"恢复体力 {int(self.game.stamina)}/35",
+                        (1125,y+216,136,44),lambda:self.command("swim"),not self.game.boating and self.game.stamina>=35)
+            shovel = self.game.own(C["ROHSCHAUFEL"])
+            self.button("眺望救援", (980, y + 282, 136 if shovel else 280, 44), self.call_rescue, self.game.signal >= 360000)
+            if shovel:
+                self.button("结束选株" if getattr(self,"transplant",False) else "移栽选株",(1125,y+282,136,44),self.toggle_garden,
+                            not self.game.boating,active=getattr(self,"transplant",False))
+            if shovel and getattr(self,"transplant",False):
+                self.text("点选植株，再点左下角「带土挖出」" if not self.game.plant else "指向空地看成活率，点地后再点「种下」",984,539,13,GOLD)
+            elif seasons.bloom(self.game) and not (self.game.torch or self.game.own(forage.LANTERN)):
+                self.text("野外手工 · 树枝和松脂可做火把",984,539,13,GOLD)
+            else:
+                self.text("E 拾取   ·   Shift 轻步靠近   ·   F 捕捉",984,539,13,MUTED)
         elif self.tab == "建造":
             first = self.scroll // 85
             y = 208
@@ -951,13 +1063,15 @@ class App:
                     self.text(f"×{count}", 1120, y, 15, GOLD)
                     if item in forage.USABLE:
                         self.button(forage.USABLE[item],(1182,y-2,78,28),lambda i=item:self.command("use",i))
+                    elif item==forage.MOON:
+                        self.text("制月露灯",1188,y,14,MUTED)
                     elif item in forage.SOURCES and item >= 190:
                         self.text(forage.SOURCES[item],1194,y,14,MUTED)
                     elif item in forage.RECIPES:
                         self.text("添柴用" if item==forage.KINDLING else "已装备",1194,y,14,MUTED)
                     elif item in forage.STORY:
                         self.text("见手记",1194,y,14,MUTED)
-                    elif item==forage.CRAB:
+                    elif item in (forage.CRAB,forage.FISH):
                         self.text("篝火烤制",1194,y,14,MUTED)
                     y += 32
             bottle = f"水壶 {self.game.stored_water}/3" if self.game.waterskin else "还没有水壶"
@@ -970,13 +1084,32 @@ class App:
                 self.draw_elevation(compact=True)
         else:
             info = NAMES[found]+(" · 可收回" if found==forage.MARK else " · 可拾取") if found else self.describe_tile(t)
+            if found==forage.HERB:
+                info = "药草 · 可同时采月露花" if seasons.bloom(self.game) else "药草 · 日落后会开月露花"
+            if self.selected in self.game.roots and not found:
+                root = self.game.roots[self.selected]
+                info = f"{root.name} · {'树桩' if root.age<.25 else '幼树'}  {int(root.age*100)}%"
+            if self.selected in self.game.flowers and t.obj==-1 and not found:
+                info = "野花 · 用木铲可带土移栽"
+            if getattr(self,"transplant",False) and not self.game.plant and not self.game.swimming:
+                spec = garden.source(self.game,self.selected)
+                if spec:
+                    info = spec.name+" · 可带土挖出"
+                elif t.obj in TREES:
+                    info = "移树 · 先砍伐再挖树根"
+            if self.game.plant and not self.game.swimming:
+                info = "手持 "+self.game.plant.name+" · 选择空地移栽"
+            if self.game.swimming:
+                info = "游泳 · E 返回岸边，F 捞鱼"
+            if self.selected==self.game.lamp_site and not self.game.swimming:
+                info = "岸灯 · 救援信号积累加快 25%"
             self.text("选中  " + info if self.game.state != "intro" else "海上漂流", 980, 576, 15, GOLD)
             if self.game.state == "play":
                 self.draw_elevation()
             else:
                 self.text("WASD 移动    E 互动    空格回到人物\n右键拖动视角    滚轮缩放", 980, 599, 13, MUTED, 280)
-        self.button(f"喝水 K · {self.game.stored_water}/3", (980, 652, 136, 44), lambda: self.command("drink", 180), self.game.stored_water > 0)
-        self.button(f"绷带 J · {self.game.bandages}", (1125, 652, 136, 44), lambda: self.command("bandage"), self.game.bandages > 0)
+        self.button(f"喝水 K · {self.game.stored_water}/3", (980, 652, 136, 44), lambda: self.command("drink", 180), self.game.stored_water > 0 and not self.game.swimming)
+        self.button(f"绷带 J · {self.game.bandages}", (1125, 652, 136, 44), lambda: self.command("bandage"), self.game.bandages > 0 and not self.game.swimming)
         pg.draw.rect(self.screen, (17, 31, 35), (0, 658, 960, 62))
         contextual = []
         animal = critters.closest(self.game)
@@ -986,7 +1119,7 @@ class App:
             contextual.append("gather")
         if t.obj in TREES and t.cache < 0 and not self.game.boating:
             contextual.append("search")
-            if t.obj in TIMBER and self.game.own(C["ROHAXT"]):
+            if (t.obj in TIMBER or t.obj==34 and self.game.own(C["ROHSCHAUFEL"])) and self.game.own(C["ROHAXT"]):
                 contextual.append("chop")
             if self.game.own(C["ROHSCHLEUDER"]):
                 contextual.append("hunt")
@@ -995,6 +1128,9 @@ class App:
         if t.cache >= 0:
             if self.game.own(C["ROHHAMMER"]):
                 contextual.append("open")
+        if (not self.game.lamp_site and len(self.game.lamp_parts)==len(beacon.PARTS)
+                and beacon.suitable(self.game,self.selected) and not self.game.boating):
+            contextual.append("beacon")
         if t.obj == 35 and (self.game.own(144) or self.game.inventory.get(143, 0) >= 2):
             contextual.append("feed")
         if t.obj == 35 and self.game.own(forage.KINDLING):
@@ -1007,7 +1143,7 @@ class App:
             contextual.append("destroy")
         if t.obj == 40 and not t.unfinished and not self.game.boating:
             contextual.append("board")
-        if self.game.boating and t.art not in (1, 3, LAKE) and t.obj == -1 and t.cache < 0 and any(self.game.tile(*p).art == 1 for p in self.game.neighbors(*self.selected)):
+        if self.game.boating and self.selected!=self.game.lamp_site and t.art not in (1, 3, LAKE) and t.obj == -1 and t.cache < 0 and any(self.game.tile(*p).art == 1 for p in self.game.neighbors(*self.selected)):
             contextual.append("land")
         if self.game.boating:
             contextual = ["land"] if "land" in contextual else ["search"] if t.obj in (36, 37) else []
@@ -1015,12 +1151,24 @@ class App:
             contextual.append("fill")
         if t.art == LAKE and self.game.own(C["ROHANGEL"]) and not self.game.boating:
             contextual.append("fish")
-        if self.game.job or self.game.route:
+        if not (self.game.boating or self.game.swimming) and self.game.own(C["ROHSCHAUFEL"]):
+            if self.game.plant and not garden.problem(self.game,self.selected):
+                contextual.insert(0,"plant")
+            elif not self.game.plant and garden.source(self.game,self.selected):
+                contextual.append("uproot")
+        if self.game.swimming:
+            contextual = [] if self.game.returning else ["scoop","ashore"]
+        elif not self.game.boating and waters.open_water(t):
+            contextual.append("swim")
+        if (self.game.job or self.game.route) and not self.game.returning:
             # Keep the tree actions in place as the player arrives.
             if t.obj in TREES and not self.game.boating:
                 contextual.append("stop")
             else:
                 contextual.insert(0, "stop")
+        if getattr(self,"transplant",False) and "uproot" in contextual:
+            contextual.remove("uproot")
+            contextual.insert(0,"uproot")
         entries = self.actionbar.update(contextual if self.game.state == "play" else [], self.frame_dt)
         for entry in entries:
             action = entry.key
@@ -1035,19 +1183,31 @@ class App:
             elif action == "gather":
                 item = found or (near and self.game.find_at(near))
                 label = "收回路标 E" if item == forage.MARK else "拾取" + NAMES.get(item,"物件") + " E"
+                if item==forage.HERB and seasons.bloom(self.game):
+                    label = "采月露花  E"
                 callback = self.interact
+            elif action=="uproot":
+                label,callback = "带土挖出",lambda:self.command("uproot")
+            elif action=="plant":
+                chance = garden.rating(self.game,self.selected)[0] if self.game.plant else 0
+                label,callback = f"种下 · {chance}%",lambda:self.command("plant")
             elif action == "kindling":
                 label,callback = "添松脂柴束",lambda:self.command("feed",forage.KINDLING)
             elif action == "treehouse":
                 label, callback = "搭建树屋", self.show_treehouse
             else:
-                label = "树下搜索  E" if action == "search" and t.obj in TREES else LABELS[action]
+                label = (ecology.wait_label(self.game,self.selected) or "摇树搜索  E") if action=="search" and t.obj in TREES else LABELS[action]
                 callback = lambda a=action: self.command(a)
-            self.button(label, (entry.x, 670, 136, 38), callback, entry.enabled, entry.opacity)
-        if self.game.state == "play" and self.game.route and not self.game.boating:
+            enabled = entry.enabled and not (action=="search" and ecology.wait(self.game,self.selected))
+            self.button(label, (entry.x, 670, 136, 38), callback, enabled, entry.opacity)
+        if self.game.swimming:
+            self.text(f"体力 {math.ceil(self.game.stamina)}  ·  " + ("正在返岸" if self.game.returning else "E 上岸"),770,678,14,GOLD)
+        if self.game.torch and not self.game.own(forage.LANTERN):
+            self.text(f"火把 {math.ceil(self.game.torch)} 秒",830,677,14,GOLD)
+        if self.game.state == "play" and self.game.route and not (self.game.boating or self.game.swimming) and not self.game.torch:
             if all(entry.x + 136 < 610 for entry in entries):
                 relief.draw_profile(self)
-        elif self.game.state == "play" and not self.game.job and all(e.x + 136 < 610 for e in entries):
+        elif self.game.state == "play" and not self.game.swimming and not self.game.torch and not self.game.job and all(e.x + 136 < 610 for e in entries):
             if self.walk_only():
                 self.text("轻步  ·  点地只移动，按 F 捕捉", 696, 677, 15, GOLD)
             elif getattr(self, "preview_steps", ()):
@@ -1058,14 +1218,16 @@ class App:
                     verb = NAMES[pick]
                 self.text(f"{verb}  ·  {len(self.preview_steps)} 步", 625, 677, 15, GOLD)
                 self.text("按住 Shift 看穿树冠", 804, 679, 13, MUTED)
-        if self.game.notice_time:
+        if rhythm.active(self.game):
+            rhythm.draw(self)
+        elif self.game.notice_time:
             width = min(910, self.assets.font(16).size(self.game.notice)[0] + 32)
             height = 62 if width >= 910 else 40
             pg.draw.rect(self.screen, (18, 39, 40), (18, 642 - height, width, height), border_radius=5)
             pg.draw.rect(self.screen, GOLD, (18, 648 - height, 3, height - 12))
             self.text(self.game.notice, 32, 650 - height, 16, GOLD, 880)
         pointer = self.pointer()
-        if (0 <= pointer[0] < 960 and 64 <= pointer[1] < 658 and not self.walk_only() and not self.game.boating
+        if (0 <= pointer[0] < 960 and 64 <= pointer[1] < 658 and not self.walk_only() and not (self.game.boating or self.game.swimming)
                 and not chart.location(pointer,False) and self.game.state == "play"):
             hovered = self.object_at(pointer)
             home = self.animal_at(pointer)
@@ -1078,25 +1240,173 @@ class App:
                 label = a.name+"  ·  "+hint
             elif hovered and (item := self.game.find_at(hovered)):
                 label = "收回路标" if item == forage.MARK else "拾取 " + NAMES[item]
+                if item==forage.HERB:
+                    label = "采药草和月露花" if seasons.bloom(self.game) else "药草 · 日落开花"
+            if getattr(self,"transplant",False) and hovered and (spec := garden.source(self.game,hovered)):
+                label = "选择移栽 · "+spec.name
             if label:
                 width = self.assets.font(14).size(label)[0]+18
                 u,v = min(956-width,pointer[0]+16),min(625,pointer[1]+9)
                 pg.draw.rect(self.screen,CARD,(u,v,width,27),border_radius=4)
                 self.text(label,u+9,v+3,14,GOLD)
-        target = self.pick(pointer) if pointer[0] < 960 and 64 < pointer[1] < 658 else None
-        if (target and self.game.tile(*target).seen and self.game.tile(*target).cache >= 0
-                and not self.game.own(C["ROHHAMMER"]) and self.object_at(pointer) in (None,target)):
+        target = self.inspected_tile()
+        if (target and self.game.state=="play" and self.game.tile(*target).seen and self.game.tile(*target).cache >= 0
+                and not self.walk_only() and not self.game.boating):
             x, y = min(820, pointer[0] + 14), min(630, pointer[1] + 3)
             pg.draw.rect(self.screen, CARD, (x, y, 126, 23), border_radius=3)
-            self.text("需要木石锤敲开", x + 6, y + 3, 13, GOLD)
+            hint = "木石锤敲开  E" if self.game.own(C["ROHHAMMER"]) else "需要木石锤敲开"
+            self.text(hint, x + 6, y + 3, 13, GOLD)
+
+    def toggle_garden(self):
+        self.transplant = not self.transplant
+        if self.transplant:
+            self.game.notify("选择植物后点「带土挖出」。移树要先砍伐，收好木料再挖树根。")
+        else:
+            self.game.notify("已恢复点击采集和进食。手里的植株仍然保留。" if self.game.plant else "已恢复点击采集和进食。")
 
     def set_tab(self, tab):
         self.tab, self.scroll = tab, 0
 
+    def draw_clock(self):
+        g = self.game
+        minute = int(g.minute)
+        season = seasons.YEAR[g.season]
+        x,y = 707,21
+        hover = pg.Rect(682,5,184,54).collidepoint(self.pointer())
+        if hover:
+            pg.draw.rect(self.screen,CARD,(682,5,184,54),border_radius=7)
+        if self.menu is None and g.state=="play":
+            self.buttons.append((pg.Rect(682,5,184,54),self.show_calendar,True))
+        dusk.clock_icon(self.screen,x,y+8,seasons.bloom(g),season.color)
+        label = "查看四季和天气" if hover else f"{season.name}  ·  第{g.day}天"
+        self.text(label,729,8,14 if g.day<100 else 12,season.color)
+        self.text(seasons.clock(minute),728,27,18,GOLD)
+        self.text(g.weather_name,796,30,14,TEXT)
+        self.text("›",850,18,18,MUTED)
+        if not hover and g.day<10000:
+            for i in range(seasons.DAYS):
+                pg.draw.circle(self.screen,season.color if i<=(g.day-1)%seasons.DAYS else (58,91,91),
+                               (822+10*i,17),3)
+
+    def show_calendar(self):
+        self.calendar_index = self.game.season
+        self.menu = "calendar"
+
+    def draw_calendar(self):
+        g = self.game
+        selected = getattr(self,"calendar_index",g.season)
+        now = seasons.YEAR[selected]
+        self.draw_world()
+        self.screen.set_clip(None)
+        veil = pg.Surface(self.screen.get_size(),pg.SRCALPHA)
+        veil.fill((6,20,29,182))
+        self.screen.blit(veil,(0,0))
+        pg.draw.rect(self.screen,(20,41,46),(266,103,748,506),border_radius=12)
+        pg.draw.line(self.screen,now.color,(281,104),(997,104),2)
+        self.text("岛上的四季",310,139,27,GOLD)
+        self.text(f"每季 {seasons.DAYS} 天    ·    21 点休息",754,151,15,MUTED)
+        for i,s in enumerate(seasons.YEAR):
+            x = 310+i*168
+            on = selected==i
+            box = pg.Rect(x,207,154,95)
+            self.buttons.append((box,lambda n=i:setattr(self,"calendar_index",n),True))
+            background = (44,77,76) if on else (35,63,65) if box.collidepoint(self.pointer()) else CARD
+            pg.draw.rect(self.screen,background,box,border_radius=6)
+            tree = flora.tree("阔叶树",2,int(self.elapsed*2)%4,i)
+            self.screen.blit(tree,(x+107,237))
+            self.text(s.name+"季",x+16,219,20,s.color)
+            self.text(seasons.clock(s.sunset)+" 日落",x+16,260,15,TEXT if on else MUTED)
+            if on:
+                pg.draw.line(self.screen,s.color,(x+16,300),(x+138,300),2)
+            if g.season==i:
+                self.text("今天",x+66,225,13,s.color)
+        self.text(now.detail,310,324,17,now.color)
+        self.text(now.evening,310,356,15,TEXT)
+        self.text("日落后采药草会得到月露花，再找一枚扇贝壳和一根藤蔓，就能编一盏随身灯。",310,389,15,TEXT)
+        pg.draw.line(self.screen,(59,85,87),(310,436),(968,436))
+        for i in range(3):
+            day = g.day+i
+            s = seasons.YEAR[seasons.index(day,g.start_season)]
+            x = 310+225*i
+            self.text(("今天","明天","后天")[i],x,454,14,MUTED)
+            self.text(f"{s.name}  ·  第 {day} 天   {seasons.forecast(day,g.start_season)}",x,480,16,s.color)
+        self.button("回到岛上   Esc",(806,539,162,42),self.back,active=True)
+        self.text("时间已暂停",310,547,14,MUTED)
+
+    def reset_notes(self):
+        self.read_parts = 0
+        self.lamp_page = False
+        self.scrap = None
+        self.box_revision = None
+
+    def focus_salvage(self,p):
+        if self.game.tile(*p).seen:
+            self.selected = p
+            self.camera = list(self.game.world_position(*p))
+
+    def draw_lamp_notes(self):
+        g = self.game
+        for i,part in enumerate(beacon.PARTS):
+            x = 980+i*72
+            known = i in g.lamp_parts
+            self.button("",(x,249,64,57),lambda n=i:setattr(self,"scrap",n),
+                        known,active=self.scrap==i)
+            if known:
+                pic = shorelight.icon(i,3)
+                self.screen.blit(pic,pic.get_rect(center=(x+32,277)))
+            else:
+                self.text("？",x+23,263,18,MUTED)
+        # A paper slip between the indexed parts and the location controls.
+        pg.draw.rect(self.screen,(238,219,178),(980,317,280,137),border_radius=4)
+        pg.draw.line(self.screen,(201,170,128),(991,352),(1249,352))
+        pg.draw.polygon(self.screen,(180,149,108),[(1245,454),(1260,440),(1245,440)])
+        if self.scrap is None:
+            name,dated,note = "守灯人的交班簿","缺了四页","海边的漂流补给箱上系着布条。\n用木石锤敲开箱子，找回失散的\n书页和旧灯零件。"
+        else:
+            name,dated,note,_ = beacon.PARTS[self.scrap]
+        self.text(name,993,324,16,(86,52,39))
+        self.text(dated,1247-self.assets.font(13).size(dated)[0],327,13,(134,83,56))
+        self.text(note,993,361,14,(68,53,46),253)
+        if g.lamp_site:
+            self.text("灯已点亮  ·  救援信号积累加快 25%",982,466,15,GOLD)
+            self.text("仍需望远镜、求救标记和燃烧的篝火。",982,490,13,MUTED)
+            self.button("眺望岸灯",(980,517,280,39),lambda:self.focus_salvage(g.lamp_site))
+        elif len(g.lamp_parts)==len(beacon.PARTS):
+            self.text("灯架  ·  原木 ×1    藤蔓 ×1",982,466,15,GOLD)
+            ready = beacon.suitable(g,self.selected) and not g.boating
+            self.text(g.shortage(beacon.COST) or "在紧挨海水的空沙滩上把灯装起来。",982,490,14,TEXT)
+            self.button("修建岸灯" if ready else "请先靠岸" if g.boating else "请选择临海的空沙滩",
+                        (980,517,280,39),lambda:self.command("beacon"),ready)
+        else:
+            if self.box_revision!=g.changed:
+                self.boxes = [p for p,i in beacon.boxes(g) if i not in g.lamp_parts]
+                self.box_revision = g.changed
+            visible = [p for p in self.boxes if g.tile(*p).seen]
+            if visible:
+                p = min(visible,key=lambda q:math.dist(g.position,q))
+                self.text("已经见过的箱子，可在海图上找到。",982,472,15,TEXT)
+                self.button("看看最近的补给箱",(980,517,280,39),lambda:self.focus_salvage(p))
+            elif self.boxes:
+                p = min(self.boxes,key=lambda q:math.dist(g.position,q))
+                self.text("沿岸寻箱",982,468,16,GOLD)
+                self.text("从我这里往画面"+beacon.bearing(g.position,p)+"，沿着海岸找找。",982,496,14,TEXT,274)
+                self.text("发现后，海图会记下它的位置。",982,535,13,MUTED)
+
     def draw_notes(self):
         g = self.game
-        self.text(f"第三声铃响     {len(g.memories)} / 3",983,205,18,GOLD)
-        self.text("海滩、淡水岸与高地，各藏着一件遗物。",983,235,13,MUTED)
+        if not hasattr(self,"read_parts"):
+            self.reset_notes()
+        if self.read_parts<len(g.lamp_parts):
+            self.lamp_page,self.scrap = True,g.lamp_parts[-1]
+            self.read_parts = len(g.lamp_parts)
+        for i,(label,count) in enumerate((("第三声铃响",f"{len(g.memories)}/3"),
+                                          ("留一盏灯",f"{len(g.lamp_parts)}/4"))):
+            self.button(label+"  "+count,(980+144*i,205,136,34),
+                        lambda n=i:setattr(self,"lamp_page",bool(n)),active=i==self.lamp_page)
+        if self.lamp_page:
+            self.draw_lamp_notes()
+            return
+        self.text("海滩、淡水岸与高地，各藏着一件遗物。",983,241,13,MUTED)
         for i,(item,(name,story)) in enumerate(forage.STORY.items()):
             y = 266+i*80
             got = item in g.memories
@@ -1123,7 +1433,7 @@ class App:
         g = self.game
         lake = bool(target and g.tile(*target).seen and g.tile(*target).art == LAKE)
         fire = bool(target and g.tile(*target).seen and g.tile(*target).obj in FIREPITS)
-        if (not target or g.route or g.job or g.boating or g.minute >= 720
+        if (not target or g.route or g.job or g.boating or g.swimming or g.minute >= seasons.BEDTIME
                 or target == g.position or not (lake or fire or g.walkable(*target))):
             self.preview_key, self.preview_steps = None, ()
             return
@@ -1198,7 +1508,16 @@ class App:
             summary += f"   ·   {relief.relative(self.game, pos)}"
         size = 14 if self.assets.font(14).size(summary)[0] <= 284 else 13
         self.text(summary, 980, 601, size, TEXT)
-        if tile.kind:
+        wait = ecology.wait_label(self.game,pos)
+        if self.game.plant and not (self.game.swimming or self.game.boating):
+            hint = garden.problem(self.game,pos)
+            if not hint:
+                chance,tip = garden.rating(self.game,pos)
+                hint = f"成活 {chance}%  ·  {tip}"
+            self.text(hint,980,624,13,GOLD,278)
+        elif wait:
+            self.text("这处已搜过  ·  "+wait+"再来",980,624,13,MUTED)
+        elif tile.kind:
             self.text(f"坡面  {relief.height_range(tile)}    上坡方向",980,624,13,MUTED)
             relief.arrow(self.screen,(1180,633),tile.kind)
         elif tile.art==4 and tile.obj==-1 and tile.cache<0:
@@ -1255,6 +1574,8 @@ class App:
 
     def enter_journey(self, game):
         self.game = game
+        self.transplant = bool(game.plant)
+        self.reset_notes()
         self.handwork = False
         self.active_journey = True
         self.selected = game.position
@@ -1275,6 +1596,8 @@ class App:
     def new_game(self):
         try:
             new = Game()
+            new.start_season = self.first_season
+            waters.waterline(new)
             if self.can_save() and not self.save_game():
                 return
             snapshot(self.save_path, archive=True)
@@ -1352,8 +1675,12 @@ class App:
             self.save_error = "音量已调整，但无法写入设置。请检查存档目录和磁盘空间。"
 
     def draw_menu(self):
+        if self.menu=="calendar":
+            self.draw_calendar()
+            return
         self.screen.fill(BG)
-        self.shore.draw(self.screen, self.elapsed)
+        season = self.first_season if self.menu=="confirm" else self.game.season
+        self.shore.draw(self.screen,self.elapsed,season)
         self.text("余岸", 97, 103, 64, GOLD)
         self.text("Stillshore", 247, 135, 33, GOLD)
         self.text("在荒岛上，重新拾起生活。", 100, 208, 21)
@@ -1377,10 +1704,19 @@ class App:
             self.button("上一页", (237, 528, 125, 44), lambda: setattr(self, "backup_page", self.backup_page - 1), first > 0)
             self.button("下一页", (374, 528, 139, 44), lambda: setattr(self, "backup_page", self.backup_page + 1), first + 4 < len(self.backup_paths))
         elif self.menu == "confirm":
-            self.text("要启程前往另一座岛吗？", 100, 300, 21)
-            self.text("当前旅程会自动备份，可从主菜单的「恢复备份」找回。", 100, 344, 16, MUTED)
-            self.button("备份并开始新旅程", (100, 402, 285, 48), self.new_game)
-            self.button("返回", (100, 467, 285, 48), self.back)
+            self.text("在哪个季节上岸？",100,284,22,GOLD)
+            self.text(f"每季 {seasons.DAYS} 天  ·  四季循环  ·  每晚 21 点休息",100,322,15,MUTED)
+            for i,s in enumerate(seasons.YEAR):
+                self.button("  "+s.name,(100+i*90,358,80,42),
+                            lambda n=i:setattr(self,"first_season",n),active=i==self.first_season)
+            season = seasons.YEAR[self.first_season]
+            self.text(f"{seasons.clock(season.sunset)} 日落   "+season.detail,100,414,15,season.color)
+            self.text(season.evening,100,444,15,TEXT)
+            backup = self.can_save() or self.save_path.exists()
+            self.button("备份并开始新旅程" if backup else "开始新旅程",(100,502,231,48),self.new_game,active=True)
+            self.button("返回",(342,502,109,48),self.back)
+            if backup:
+                self.text("当前旅程会自动备份，可从「恢复备份」找回。",100,565,14,MUTED)
         else:
             if self.menu == "pause":
                 self.button("继续旅程", (100, 325, 285, 48), lambda: setattr(self, "menu", None))
@@ -1390,7 +1726,7 @@ class App:
                     self.text(self.saved_summary, 100, 282, 14, MUTED)
                 has_save = bool(self.saved_summary)
                 self.button("继续旅程", (100, 325, 285, 48), self.load_game, has_save, active=has_save)
-                self.button("新的旅程", (100, 390, 285, 48), self.ask_new_game if has_save else self.new_game, active=not has_save)
+                self.button("新的旅程", (100, 390, 285, 48), self.ask_new_game, active=not has_save)
                 self.button("导入旧版存档", (100, 520, 285, 48), self.import_legacy)
                 self.button("恢复备份", (401, 520, 180, 48), self.show_backups)
             self.button("保存并退出" if self.can_save() else "退出游戏", (100, 455, 285, 48), self.quit)
@@ -1407,6 +1743,8 @@ class App:
         self.dragging = False
         if self.map_open:
             self.map_open = False
+        elif self.menu=="calendar":
+            self.menu = None
         elif self.menu in ("settings", "confirm", "backups"):
             self.menu = "pause" if self.active_journey else "start"
         elif self.menu != "start":
@@ -1427,7 +1765,14 @@ class App:
         self.screen.fill((10, 22, 35))
         pg.draw.rect(self.screen, (19, 34, 42), (104, 67, 1072, 588))
         pg.draw.line(self.screen, GOLD, (104, 67), (1176, 67), 2)
-        self.text(f"第 {self.game.day} 天", 145, 91, 13, GOLD)
+        season = seasons.YEAR[self.game.season]
+        self.text(f"{season.name}   ·   第 {self.game.day} 天", 145, 91, 13, season.color)
+        tomorrow = self.game.day+1
+        start = self.game.start_season
+        next_season = seasons.YEAR[seasons.index(tomorrow,start)]
+        self.text(f"明日   {next_season.name}  ·  {seasons.forecast(tomorrow,start)}    {seasons.clock(next_season.sunset)} 日落",
+                  782,115,16,next_season.color)
+        self.text(next_season.detail,782,148,14,MUTED)
         self.text("夜晚的手记", 145, 118, 25)
         self.text("收工，躺好。今天这一天，我得自己念叨两句。", 145, 158, 13, MUTED)
         self.screen.set_clip((145, 210, 570, 230))
@@ -1439,12 +1784,15 @@ class App:
         self.text("睡前嘀咕 · 滚轮翻阅", 145, 445, 12, MUTED)
         pg.draw.rect(self.screen, CARD, (755, 203, 380, 230))
         self.text("今日收获", 781, 222, 16, GOLD)
-        rows = max(5,(len(self.game.journal.loot)+1)//2)
+        haul = [(NAMES.get(i,"物资"),n) for i,n in self.game.journal.loot.items()]
+        haul.extend((part[0],1) for i,part in enumerate(beacon.PARTS)
+                    if f"lamp{i}" in self.game.journal.events)
+        rows = max(5,(len(haul)+1)//2)
         spacing = min(28,163//rows)
-        for index, (item, count) in enumerate(self.game.journal.loot.items()):
+        for index, (name, count) in enumerate(haul):
             x = 781 + index // rows * 170
             y = 254 + index % rows * spacing
-            self.text(f"{NAMES.get(item, '物资')}   +{count}", x, y, max(11,min(14,spacing-3)))
+            self.text(f"{name}   +{count}", x, y, max(11,min(14,spacing-3)))
         pg.draw.rect(self.screen, CARD, (145, 480, 990, 100))
         self.text(self.game.journal.closing(self.game), 165, 493, 16, GOLD, 945)
         if self.game.state_time >= 4:
@@ -1490,7 +1838,7 @@ class App:
                 dx = int(keys[pg.K_d] or keys[pg.K_RIGHT] or pg.K_d in held or pg.K_RIGHT in held) - int(keys[pg.K_a] or keys[pg.K_LEFT] or pg.K_a in held or pg.K_LEFT in held)
                 dy = int(keys[pg.K_s] or keys[pg.K_DOWN] or pg.K_s in held or pg.K_DOWN in held) - int(keys[pg.K_w] or keys[pg.K_UP] or pg.K_w in held or pg.K_UP in held)
                 # Let the short reach or swing complete when F is pressed mid-stride.
-                if not (self.game.job and self.game.job.name == "catch"):
+                if not (self.game.job and self.game.job.name in ("catch","scoop","ashore","swim")):
                     self.walking = self.game.keyboard(dx, dy, dt)
                 if self.walking:
                     self.selected = self.game.position
@@ -1502,7 +1850,13 @@ class App:
                     vx, vy = target[0] - current[0], target[1] - current[1]
                     self.direction = actor.heading(vx,vy)
                 was_intro = self.game.state == "intro"
+                swimming,plant = self.game.swimming,self.game.plant
                 self.game.update(dt)
+                if self.game.swimming!=swimming:
+                    self.selected = self.game.position
+                    self.set_tab("行动")
+                if plant and not self.game.plant:
+                    self.transplant = False
                 if was_intro:
                     self.camera = list(self.focus_position())
                 self.autosave_time += dt
@@ -1529,7 +1883,12 @@ class App:
                 self.draw_night()
             elif self.game.state in ("credits", "dead"):
                 self.screen.fill(BG)
-                self.text("每一次漂流，都是新的开始。" if self.game.state == "credits" else "这段旅程结束了。", 440, 150, 25, GOLD)
+                if self.game.state=="credits" and self.game.lamp_site:
+                    shorelight.ending(self.screen,self.elapsed)
+                    line = "小满，今晚往你的簿子上再添一个。回家了。"
+                    self.text(line,640-self.assets.font(21).size(line)[0]//2,181,21,GOLD)
+                else:
+                    self.text("每一次漂流，都是新的开始。" if self.game.state == "credits" else "这段旅程结束了。", 440, 150, 25, GOLD)
                 self.text("中文改进版主创", 580, 230, 14, MUTED)
                 self.text("Owfulw 哦好风", 530, 270, 27, GOLD)
                 self.text("原作 Dirk Plate · C++ 移植 Lukas Dürrenberger", 400, 350, 16, MUTED)
@@ -1587,9 +1946,13 @@ class App:
             elif key == pg.K_h:
                 self.toggle_contours()
             elif key == pg.K_SPACE:
+                if not self.map_open and rhythm.tap(self.game):
+                    return
                 self.recenter()
             elif self.map_open:
                 return
+            elif self.game.swimming and key in (pg.K_e,pg.K_f):
+                self.game.request("ashore" if key==pg.K_e else "scoop")
             elif key == pg.K_e and not self.map_open:
                 self.interact()
             elif key == pg.K_f:
@@ -1650,6 +2013,17 @@ class App:
                     return
                 if not self.menu and self.game.state == "play" and pos[0] < 960 and 64 < pos[1] < 658:
                     walk_only = self.walk_only()
+                    if self.game.swimming:
+                        if not walk_only:
+                            for rect,p in getattr(self,"fish_hits",[]):
+                                if rect.collidepoint(pos):
+                                    self.game.request("scoop",p)
+                                    return
+                        target = self.pick(pos)
+                        if target and self.game.tile(*target).seen:
+                            self.selected = target
+                            self.game.move_to(target)
+                        return
                     if not walk_only and not self.game.boating and (home := self.animal_at(pos)):
                         self.game.request("catch",home)
                         return
@@ -1659,8 +2033,15 @@ class App:
                     if target and self.game.tile(*target).seen:
                         self.selected = target
                         t = self.game.tile(*target)
-                        if walk_only:
+                        if (not walk_only and not self.game.boating and self.game.own(C["ROHSCHAUFEL"])
+                                and getattr(self,"transplant",False) and garden.source(self.game,target)
+                                and t.art in (0,2,4) and (t.obj in (-1,29)) and t.cache<0):
+                            # Select first: eating or picking would destroy the requested specimen.
+                            return
+                        elif walk_only:
                             self.game.move_to(target)
+                        elif object_hit and t.cache>=0 and not self.game.boating and self.game.own(C["ROHHAMMER"]):
+                            self.game.request("open",target)
                         elif object_hit and self.game.find_at(target):
                             self.game.request("gather",target)
                         elif t.unfinished:
@@ -1687,7 +2068,7 @@ def main():
     parser.add_argument("--seed", type=int)
     parser.add_argument("--frames", type=int)
     parser.add_argument("--screenshot", type=Path)
-    parser.add_argument("--preview", choices=("intro", "play", "night", "credits"))
+    parser.add_argument("--preview", choices=("intro", "play", "evening", "night", "credits"))
     parser.add_argument("--import-save", type=Path)
     args = parser.parse_args()
     app = App(args.save_dir, args.seed)
@@ -1699,7 +2080,11 @@ def main():
         app.menu = None
         if args.preview != "intro":
             app.game.finish_intro()
-        app.game.state = args.preview
+        if args.preview=="evening":
+            app.game.state = "play"
+            app.game.minute = 850
+        else:
+            app.game.state = args.preview
         app.camera = list(app.focus_position())
     app.run(args.frames, args.screenshot)
 

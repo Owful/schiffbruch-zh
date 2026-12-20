@@ -6,6 +6,7 @@ from random import Random
 import pygame as pg
 
 from .model import CORNER_RISE, TILE_SHAPES, LAKE
+from . import seasons
 
 # A game scale, not a change to the stored terrain or the projection.
 METRES = 10
@@ -21,6 +22,12 @@ ALPHA = (255, 0, 255)
 # Sunlit sand, reed beds, forest floor, pasture, exposed rock, straw, shade.
 TINTS = ((253, 213, 149), (38, 153, 121), (49, 129, 72), (159, 194, 71),
          (126, 134, 128), (228, 170, 69), (46, 104, 99))
+SEASON_TINTS = (
+    ((255,220,159),(57,158,124),(81,148,68),(184,210,93),(139,143,121),(222,182,84),(65,123,109)),
+    TINTS,
+    ((242,190,116),(116,143,85),(158,113,59),(227,165,61),(147,124,102),(219,139,59),(133,91,62)),
+    ((216,201,171),(118,178,184),(160,185,192),(211,224,211),(165,182,201),(204,201,172),(126,159,177)),
+)
 
 
 def blend(a, b, f):
@@ -150,15 +157,22 @@ def slope_paint(dst,pts,kind,lo,hi,chart):
 
 
 @lru_cache(maxsize=1024)
-def ground_patch(height, kind, wet, chart, variant, habitat=None):
+def ground_patch(height, kind, wet, chart, variant, habitat=None, season=seasons.SUMMER):
     dst=pg.Surface((57,45))
     dst.fill(ALPHA)
     dst.set_colorkey(ALPHA)
     pts=PATCHES[kind]
     lo=surface_color(height,wet,chart)
     hi=surface_color(height+1,wet,chart)
+    if not chart and season==seasons.SPRING and (wet or height):
+        lo,hi = blend(lo,(134,196,94),.35),blend(hi,(197,224,109),.36)
+    if not chart and season==seasons.WINTER:
+        lo = blend(lo, (208,221,232) if height else (183,192,199), .73 if height else .44)
+        hi = blend(hi, (235,242,247), .82)
+    if not chart and season==seasons.AUTUMN:
+        lo,hi = blend(lo,(183,127,54),.54),blend(hi,(227,173,82),.55)
     if habitat is not None and not chart:
-        tint = TINTS[habitat]
+        tint = SEASON_TINTS[season][habitat]
         lo = blend(lo, tint, .47 if not kind else .24)
         hi = blend(hi, tint, .30 if height else .07)
     delta=0 if chart or kind else (variant-4)*1.3
@@ -209,16 +223,16 @@ def ground_patch(height, kind, wet, chart, variant, habitat=None):
     return dst
 
 
-def paint(dst,tile,x,y,origin,chart,habitat=None):
+def paint(dst,tile,x,y,origin,chart,habitat=None,season=seasons.SUMMER):
     variant=0 if chart else (x+2*y)%2 if tile.kind else max(0,min(8,grade(x,y)+4))
-    patch=ground_patch(tile.height,tile.kind,tile.art==4,chart,variant,habitat)
+    patch=ground_patch(tile.height,tile.kind,tile.art==4,chart,variant,habitat,season)
     dst.blit(patch,origin)
 
 
 @lru_cache(maxsize=512)
-def transition(center, left, up, right, down):
+def transition(center, left, up, right, down, season=seasons.SUMMER):
     """Interpolate plant colours between adjacent flat cells, preserving grain."""
-    colors = [TINTS[k] for k in (center,left,up,right,down)]
+    colors = [SEASON_TINTS[season][k] for k in (center,left,up,right,down)]
     small = pg.Surface((9,5))
     for col in range(9):
         for row in range(5):

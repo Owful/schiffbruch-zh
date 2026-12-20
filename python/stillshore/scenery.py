@@ -9,6 +9,7 @@ from .habitats import BEACH, MARSH, FOREST, GROVE, MEADOW, DRY, ROCK
 from .model import LAKE, variation
 from .relief import ALPHA, PATCHES, blend
 from .terrain import CHANNELS, DIRECTIONS, MOUTH, SPRING
+from . import seasons
 
 SEA, LAKE_COLOR = (35, 106, 140), (39, 135, 143)
 TURF = (('#a38247','#8e9b42','#d5c367'), ('#285f50','#519e59','#b4cc69'),
@@ -52,33 +53,54 @@ def debris(s, r, x, y):
 
 
 @lru_cache(maxsize=1024)
-def cover(zone, variant, occupied=False):
+def cover(zone, variant, occupied=False, season=seasons.SUMMER, flowering=None):
     s = sprite(49,31)
     r = Random(variant*349+zone*89)
     dark, mid, high = TURF[zone]
+    if zone!=BEACH:
+        if season==seasons.AUTUMN:
+            dark,mid,high = ("#754e3b","#c0772e","#efc154") if zone!=MARSH else ("#634c36","#a1833f","#d7b860")
+        elif season==seasons.WINTER:
+            dark,mid,high = "#637687","#8c9fa7","#edf9fa"
     # Keep gaps between patches, especially along potential building sites.
     u = r.choice((-1,1))*r.randrange(5,13)
     x, y = 24+u, 20+r.randrange(-3,4)
+    if flowering is None:
+        flowering = not occupied and zone in (MARSH,GROVE,MEADOW,FOREST) and variant%5==2
+    if flowering:
+        tint = ("#da7389","#ffbc40","#c77947","#a18f88")[season]
+        for j in range(4):
+            u,v = x+r.randrange(-7,8),y+r.randrange(-3,4)
+            pg.draw.line(s,"#407947",(u-1,v+2),(u,v))
+            pg.draw.line(s,tint,(u-1,v),(u+1,v))
+            pg.draw.line(s,"#fff1db",(u,v-1),(u,v))
     if zone == BEACH:
         for _ in range(r.randrange(3,9)):
             px, py = x+r.randrange(-7,8),y+r.randrange(-3,3)
             pg.draw.line(s,'#c6955e',(px,py),(px+1,py))
             s.set_at((px,py-1),'#f8dfa1')
-        if not occupied and variant%11 == 0:
-            debris(s,r,x,y)
         if variant%7:
             return s
     if zone == ROCK or (zone == DRY and variant%6 == 0):
-        for i in range(r.randrange(1,4)):
-            w = r.randint(4,8) if not occupied and i == 0 and variant%3 else r.randint(2,3)
-            stone(s,x+r.randint(-5,5),y+i,w,r.randint(w//2+1,w+1))
+        # Loose rocks belong to the finite search stock.
         if variant%3:
             return s
     if zone in (FOREST,GROVE,DRY):
         for _ in range(r.randrange(3,14)):
             px, py = x+r.randint(-10,10),y+r.randint(-4,4)
-            c = r.choice(('#829343','#caa149','#b58244','#dbbc6e','#60844b'))
+            colors = ('#829343','#caa149','#b58244','#dbbc6e','#60844b')
+            if season==seasons.AUTUMN:
+                colors = ('#944431','#e68729','#bb4a23','#efb63e','#a67237')
+            elif season==seasons.WINTER:
+                colors = ('#aec0c4','#f2faff','#8199a7')
+            c = r.choice(colors)
             pg.draw.line(s,c,(px,py),(px+1,py-r.randint(0,1)))
+    if season==seasons.WINTER and zone!=BEACH:
+        for j in range(1+variant%4):
+            u,v = x+r.randrange(-6,6),y+r.randrange(-3,3)
+            pg.draw.ellipse(s,"#98afbf",(u-4,v-1,10,4))
+            pg.draw.ellipse(s,"#ecf7fc",(u-5,v-2,10,4))
+            pg.draw.line(s,"#ffffff",(u-3,v-2),(u+1,v-2))
     if variant%4 == 0 or (not occupied and variant%7 in (1,3)):
         return s
     for _ in range(r.randrange(2,6)):
@@ -92,12 +114,17 @@ def cover(zone, variant, occupied=False):
             pg.draw.line(s,'#567032',(px,py),(px+1,py-h-4))
             pg.draw.line(s,'#904e26',(px+1,py-h-5),(px+1,py-h-2),2)
             s.set_at((px+1,py-h-5),'#f5cf7a')
-        elif zone == MEADOW and variant%3 == 2 and h > 2:
+        elif flowering and season==seasons.SPRING and zone in (GROVE,MEADOW,FOREST) and variant%3 and h>2:
+            c = ('#ffbccb','#fff1ea','#ffde70')[variant%3]
+            pg.draw.line(s,c,(px-2,py-h),(px+1,py-h))
+            pg.draw.line(s,c,(px,py-h-2),(px,py-h+1))
+            s.set_at((px,py-h),'#ed9447')
+        elif flowering and season==seasons.SUMMER and zone == MEADOW and variant%3 == 2 and h > 2:
             petals = ('#fff3c5','#ffd060','#eba7a2','#c0b4f3')[variant%4]
             pg.draw.line(s,petals,(px-2,py-h),(px+1,py-h))
             pg.draw.line(s,petals,(px,py-h-1),(px,py-h+1))
             s.set_at((px,py-h),'#e38a35')
-        elif zone in (GROVE,FOREST) and variant%19 == 2:
+        elif season!=seasons.WINTER and zone in (GROVE,FOREST) and variant%19 == 2:
             pg.draw.line(s,'#f6d8a4',(px,py),(px,py-3))
             pg.draw.ellipse(s,'#bf6935',(px-2,py-4,5,3))
             pg.draw.line(s,'#fbaf5b',(px-1,py-4),(px,py-4))
@@ -248,20 +275,20 @@ def channel(obj, reverse, keys=(0,0,0)):
 
 
 @lru_cache(maxsize=512)
-def section_widths(obj,keys):
+def section_widths(obj,keys,flow=0):
     # Width varies independently of the bends. Neighbours agree at each end.
     start,mid,end = keys
     a = 6 if obj in SPRING else 3+start//17%4
     b = 10 if obj in MOUTH else 3+end//17%4
     pool = (mid//41%7)-2 if obj > 4 else -1
-    return tuple(max(2,round(a+(b-a)*i/16+math.sin(math.pi*i/16)**2*pool)) for i in range(17))
+    return tuple(max(2,flow+round(a+(b-a)*i/16+math.sin(math.pi*i/16)**2*pool)) for i in range(17))
 
 
 @lru_cache(maxsize=256)
-def riverbed(obj, reverse, keys=(0,0,0)):
+def riverbed(obj, reverse, keys=(0,0,0),flow=0):
     s = sprite(57,45)
     path = channel(obj,reverse,keys)
-    widths = section_widths(obj,keys)
+    widths = section_widths(obj,keys,flow)
     r = Random(keys[1])
     for i,(x,y) in enumerate(path):
         w = widths[i]+r.randint(1,3)
@@ -290,11 +317,11 @@ def riverbed(obj, reverse, keys=(0,0,0)):
 
 
 @lru_cache(maxsize=768)
-def stream(obj, reverse, frame, joins=0, keys=(0,0,0)):
+def stream(obj, reverse, frame, joins=0, keys=(0,0,0),flow=0):
     """The colour key also controls precise water picking. Banks are separate."""
     s = sprite(57,45)
     path = channel(obj,reverse,keys)
-    widths = section_widths(obj,keys)
+    widths = section_widths(obj,keys,flow)
     r = Random(keys[1]*13)
     fall = obj in (3,4)
     for inset,color in ((0,'#4c998a'),(1,'#44b6b0'),(3,'#299ba7'),(5,'#288397')):
@@ -346,3 +373,28 @@ def connections(game,x,y):
     return sum(1<<d for d,(dx,dy) in enumerate(DIRECTIONS)
                if 0 <= x+dx < 60 and 0 <= y+dy < 60 and game.tile(x+dx,y+dy).seen
                and game.tile(x+dx,y+dy).art == LAKE)
+
+
+@lru_cache(1024)
+def traces(items,variant):
+    """Small, unmarked objects, kept distinct from full-size direct pickups."""
+    from . import forage as f
+    s = sprite(45,24)
+    offsets = ((-8,2),(-2,3),(-4,-1),(4,-3),(-12,-3))
+    for j,item in enumerate(items):
+        dx,dy = offsets[len(items)-1-j]
+        x,y = 22+dx*(1 if variant%2 else -1)+(variant%3-1)*3,12+dy+variant//3-2
+        if item==145:
+            stone(s,x,y,2 if j%2 else 3,2+j%2)
+        elif item in (143,f.DRIFT):
+            lean = 1 if variant%3 else -1
+            pg.draw.line(s,'#664931',(x-3*lean,y),(x+3*lean,y-3),2)
+            pg.draw.line(s,'#b89059',(x-3*lean,y-1),(x+3*lean,y-4))
+            pg.draw.line(s,'#89512b',(x,y-2),(x,y-4))
+        elif item==149:
+            pg.draw.ellipse(s,'#345539',(x-4,y-3,9,4),1)
+            pg.draw.line(s,'#a4ba51',(x-3,y-3),(x,y-2))
+        else:
+            from .keepsakes import icon
+            s.blit(pg.transform.scale(icon(item),(7,6)),(x-3,y-5))
+    return s

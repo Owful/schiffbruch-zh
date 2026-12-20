@@ -416,14 +416,15 @@ def travel(direction,clock,*,moving=False,quiet=False,boat=False,climb=False):
     return oriented(s,direction in (50,54,56))
 
 
-def swimming(clock,left):
+def swimming(clock,left,depth=None,reach=0.):
     s = blank()
     u = (clock-5)/3
-    rise = ease(u,.59,.99)
+    rise = ease(u,.59,.99) if depth is None else 1-depth
     stroke = math.sin((clock-5)*math.tau*1.3)
     pose = Pose(view="three",bob=.5*stroke,lean=1-rise,phase=clock*9)
     submerge = round((1-rise)*15)
-    pose.hand += V(5*stroke,-5+2*stroke)*(1-rise)
+    pose.hand += V(5*stroke,-5+2*stroke)*(1-rise)+V(6,6)*reach
+    pose.other += V(9,5)*reach
     pose.other += V(-4*stroke,-5-2*stroke)*(1-rise)
     pose.draw(s)
     result = blank()

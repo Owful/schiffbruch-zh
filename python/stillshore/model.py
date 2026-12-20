@@ -8,7 +8,7 @@ import heapq
 import math
 from pathlib import Path
 import random
-from . import critters, forage, timing
+from . import beacon, critters, ecology, forage, seasons, timing, waters, garden
 
 DATA = json.loads(Path(__file__).with_name("data.json").read_text(encoding="utf-8"))
 C = DATA["constants"]
@@ -98,6 +98,9 @@ class Job:
     aim: tuple[float,float] | None = None
     hit: bool | None = None
     variant: int = 0
+    grade: int = 0
+    attempted: bool = False
+    stop: float = -1.
 
 
 @dataclass
@@ -119,7 +122,28 @@ class Journal:
         return lines[(day - 1 + (day - 1) // len(lines) + salt) % len(lines)]
 
     def summary(self, game):
-        lines = [line for name,line in critters.NOTES.items() if "catch"+name in self.events]
+        lines = []
+        if "handfish" in self.events:
+            lines.append("一双手当渔网，十根手指头今天总算商量好了往哪边合。")
+        elif "swim" in self.events:
+            lines.append(("今天游了一圈。上岸才发现，鞋里还装着半桶水。","原来在水里，连自己的影子也得学会游泳。")[game.day%2])
+        if "plant" in self.events:
+            lines.append(("给一株植物搬了家。拍实最后一把土的时候，忽然有点盼明天。","今天替一团根找到了新住处。等我走了，它还会在这儿长。")[game.day%2])
+        if "orchard" in self.events:
+            lines.append("本来只想摇一根树枝，树却请我吃了水果。还好没用脑袋接。")
+        if "beacon" in self.events:
+            lines.append("天黑以后，我故意沿海滩多走了一段。回头一看，那盏灯真的在等我。")
+        scraps = [part[3] for i,part in enumerate(beacon.PARTS) if f"lamp{i}" in self.events]
+        lines.extend(scraps)
+        if "moonflower" in self.events and "lantern" in self.events:
+            lines.append("摘花的时候，我给它照了会儿月亮。回去的路上，换它给我照路了。")
+        elif "moonflower" in self.events:
+            lines.append("白天看着只是棵药草，夜里居然开出了小灯。摸黑采的，倒是它先看见了我。")
+        elif "lantern" in self.events:
+            lines.append("把月露花稳稳扣在贝壳里。现在每走一步，都有一小块夜色跟着我亮起来。")
+        elif (game.day-1)%seasons.DAYS==0 and game.minute>=seasons.BEDTIME:
+            lines.append(seasons.YEAR[game.season].journal)
+        lines.extend(line for name,line in critters.NOTES.items() if "catch"+name in self.events)
         if "gather" in self.events:
             count = self.gathered
             if count:
@@ -130,6 +154,8 @@ class Journal:
             if f"story{i}" in self.events:
                 lines.append(line)
         for event in ("explore", "cache", "search", "wood"):
+            if event=="cache" and scraps:
+                continue
             if event in self.events and not (event == "search" and "cache" in self.events):
                 line = self.voice(event, game.day)
                 if event == "wood" and self.loot.get(144):
@@ -166,6 +192,8 @@ class Journal:
             lead = "明天先找吃的。肚子已经提前报了名。"
         elif set(self.worked) - set(self.finished):
             lead = "没收尾的工程还在，明天接着来，不必把今天推倒重做。"
+        elif game.weather and game.season==seasons.WINTER:
+            lead = "雪把脚印都收走了。明早出门，又是第一个来这座岛的人。"
         elif game.weather:
             lead = "风雨今天挺有存在感。我不跟天气争最后一句。"
         shelter = game.shelter()
@@ -187,11 +215,19 @@ class Game:
         self.animals, self.catches = {}, {}
         self.sneaking = False
         self.search_count = 0
+        self.torch = 0.
+        self.patches,self.roots,self.cultivars = {},{},{}
         self.water = self.food = self.health = 100.0
         self.day, self.minute = 1, 0.0
+        self.start_season = seasons.SPRING
         self.stored_water = self.bandages = 0
         self.waterskin = self.boating = False
+        self.plant = None
+        self.swimming,self.stamina,self.returning = 0,100.,False
+        self.fish_gone,self.lake_bed,self.flowers = {},set(),set()
         self.signal = 0.0
+        self.lamp_parts = []
+        self.lamp_site = None
         self.journal = Journal()
         self.route = []
         self.job = self.queued = None
@@ -218,8 +254,16 @@ class Game:
         return round(self.x), round(self.y)
 
     @property
+    def season(self):
+        return seasons.index(self.day,self.start_season)
+
+    @property
     def weather(self):
-        return (0, 0, 1, 0, 2, 0, 1)[(self.day - 1) % 7]
+        return seasons.weather(self.day,self.start_season)
+
+    @property
+    def weather_name(self):
+        return seasons.forecast(self.day,self.start_season)
 
     def tile(self, x, y):
         return self.tiles[x][y]
@@ -236,6 +280,10 @@ class Game:
         return x + side * shift, y - side * shift
 
     def trunk_bounds(self, x, y):
+        if (x,y)==self.lamp_site:
+            # Like a tree, the lamp occupies just one corner of a walkable tile.
+            u,v = self.find_root((x,y),-1)
+            return u-.115,u+.115,v-.115,v+.115
         obj = self.tile(x, y).obj
         if obj not in TRUNKS:
             return None
@@ -319,9 +367,11 @@ class Game:
 
     def _generate(self):
         from .terrain import generate
-        garden = generate(self)
-        forage.seed_finds(self, reserved=garden)
+        reserved = generate(self)
+        forage.seed_finds(self, reserved=reserved)
         critters.populate(self)
+        self.lake_bed = waters.basin(self)
+        garden.seed(self)
 
     def find_at(self,p):
         item = self.finds.get(p)
@@ -354,7 +404,7 @@ class Game:
                    key=lambda point: math.dist(project(*start),project(*point)))
 
     def approaching_pickup(self):
-        return (self.job is not None and self.job.name=="gather"
+        return (self.job is not None and self.job.name in ("gather","beacon")
                 and (self.x,self.y) != self.job.aim)
 
     def fire_tool(self):
@@ -396,6 +446,8 @@ class Game:
         t = self.tile(x, y)
         if explored and not t.seen:
             return False
+        if self.swimming:
+            return t.art==self.swimming and t.obj in (-1,0)
         if self.boating:
             return t.art == 1 and t.obj not in (36, 37, 40)
         return t.art not in (1, 3, LAKE) and t.cache < 0 and t.obj not in FIREPITS
@@ -421,7 +473,7 @@ class Game:
             return None
         start = self.position
         goals = set(self.neighbors(*target)) if adjacent else {target}
-        if adjacent and self.tile(*target).art == LAKE:
+        if adjacent and not self.swimming and self.tile(*target).art == LAKE:
             goals = self.lake_shore(target)
         goals = {p for p in goals if self.walkable(*p, explored=False) or p == start}
         if not goals:
@@ -468,7 +520,7 @@ class Game:
         return list(reversed(route))
 
     def cancel(self):
-        if self.state not in ("play", "intro", "critical"):
+        if self.returning or self.state not in ("play", "intro", "critical"):
             return
         self.route.clear()
         self.job = self.queued = None
@@ -509,29 +561,41 @@ class Game:
         self.state, self.state_time = "play", 0
 
     def move_to(self, target):
-        if self.state != "play" or self.minute >= 720:
+        if self.state != "play" or self.minute >= seasons.BEDTIME:
             return
         if not (0 <= target[0] < SIZE and 0 <= target[1] < SIZE) or not self.tile(*target).seen:
             return
         t = self.tile(*target)
+        if self.returning:
+            return
+        if self.swimming:
+            if t.art!=self.swimming:
+                return waters.home(self,target)
+            route = self.path(target,known_only=True)
+            if route is None:
+                self.notify("前方水路不通。")
+                return
+            self.cancel()
+            self.route = route
+            return
         # Trees have a passable centre. Crates, wrecks and boats still require
         # approaching from a neighbouring tile.
         adjacent = (t.obj in (36, 37, *FIREPITS) or t.cache >= 0 or t.art == LAKE
                     or self.boating and t.art != 1 or t.art == 1 and t.obj == 40)
         route = self.path(target, adjacent=adjacent)
         if route is None:
-            self.notify("海面需要乘独木舟前往。" if not self.boating and t.art == 1
+            self.notify("选择「下水游泳」或乘独木舟出海。" if not self.boating and t.art == 1
                         else "请选择靠海的空地上岸。" if self.boating else "周围没有可通行的路。")
             return
         self.cancel()
         self.route = route
 
     def keyboard(self, dx, dy, dt):
-        if self.state != "play" or self.minute >= 720 or not (dx or dy):
+        if self.state != "play" or self.minute >= seasons.BEDTIME or self.returning or not (dx or dy):
             return False
         self.cancel()
         length = math.hypot(dx, dy)
-        speed = 19 if self.sneaking and not self.boating else 42
+        speed = 30 if self.swimming else 19 if self.sneaking and not self.boating else 42
         wx, wy = dx / length * speed * dt, dy / length * speed * dt
         gx, gy = (wx / 28 + wy / 14) / 2, (wy / 14 - wx / 28) / 2
         moved = False
@@ -549,7 +613,7 @@ class Game:
                 if not (self.walkable(cell[0], self.position[1]) and self.walkable(self.position[0], cell[1])):
                     continue
             if 0 <= nx < SIZE - .5 and 0 <= ny < SIZE - .5 and self.walkable(*cell):
-                if not self.boating and self.trunk_in_way(nx, ny):
+                if not (self.boating or self.swimming) and self.trunk_in_way(nx, ny):
                     continue
                 self.x, self.y = nx, ny
                 moved = True
@@ -563,7 +627,18 @@ class Game:
                         for i, n in costs.items() if self.inventory.get(i, 0) < n)
 
     def request(self, action, target=None, product=-1):
-        if self.state != "play" or self.minute >= 720:
+        if self.state != "play" or self.minute >= seasons.BEDTIME:
+            return False
+        if self.returning:
+            return False
+        if self.swimming:
+            if action=="scoop":
+                return waters.scoop(self,target)
+            if action=="ashore":
+                return waters.home(self)
+            self.notify("先游回岸边再做这件事。")
+            return False
+        if action in ("scoop","ashore"):
             return False
         if action == "catch":
             return critters.request(self,target)
@@ -575,6 +650,14 @@ class Game:
         if not (0 <= target[0] < SIZE and 0 <= target[1] < SIZE) or not self.tile(*target).seen:
             return False
         t = self.tile(*target)
+        if action=="swim":
+            return waters.enter(self,target)
+        if action=="search" and t.obj not in (36,37) and ecology.wait(self,target):
+            self.notify("这里刚搜过。" + ecology.wait_label(self,target) + "再看看。")
+            return False
+        if action in ("open","beacon") and any(
+                pending and pending.name==action and pending.target==target for pending in (self.job,self.queued)):
+            return True
         if self.job and self.job.name=="chop" and self.job.target==target and action in ("chop","gather"):
             return True
         if action == "build" and t.unfinished:
@@ -589,7 +672,8 @@ class Game:
             self.notify("先靠岸，再做这件事。")
             return False
         requirement = {"chop": "ROHAXT", "fish": "ROHANGEL", "hunt": "ROHSCHLEUDER",
-                       "open": "ROHHAMMER", "light": "ROHSTREICHHOLZ", "dig": "ROHSCHAUFEL"}.get(action)
+                       "open": "ROHHAMMER", "light": "ROHSTREICHHOLZ", "dig": "ROHSCHAUFEL",
+                       "uproot":"ROHSCHAUFEL","plant":"ROHSCHAUFEL"}.get(action)
         if requirement and not self.own(C[requirement]) and not (action == "light" and self.fire_tool()):
             self.notify("需要先制作" + NAMES[C[requirement]] + "。")
             return False
@@ -601,7 +685,13 @@ class Game:
         if t.art == LAKE and action in ("search", "dig"):
             self.notify("这里是湖水。可在湖边饮水、装水或钓鱼。")
             return False
-        if action == "gather":
+        if action in ("uproot","plant"):
+            problem = garden.problem(self,target,action=="uproot")
+            duration = 3.45 if action=="uproot" else 3.
+        elif action == "beacon":
+            product = -1
+            problem = beacon.problem(self,target)
+        elif action == "gather":
             for pending in (self.job,self.queued):
                 if pending and pending.name=="gather" and pending.target==target and not pending.hit:
                     return True
@@ -638,7 +728,7 @@ class Game:
             problem = "需要先制作水壶。"
         elif action == "bandage" and self.bandages <= 0:
             problem = "没有绷带。"
-        elif action == "chop" and t.obj not in TIMBER:
+        elif action == "chop" and t.obj not in TIMBER and not (t.obj==34 and self.own(C["ROHSCHAUFEL"])):
             problem = "请选中一棵普通树木。"
         elif action == "open" and t.cache < 0:
             problem = "这里没有漂流补给箱。"
@@ -662,7 +752,7 @@ class Game:
             problem = "请选中造好的独木舟。"
         elif action == "board" and self.launch_cell(target) is None:
             problem = "船边的水面被挡住了，换一处空旷的海岸。"
-        elif action == "land" and (not self.boating or t.art in (1, 3, LAKE) or t.obj != -1 or t.cache >= 0):
+        elif action == "land" and (not self.boating or t.art in (1, 3, LAKE) or t.obj != -1 or t.cache >= 0 or target==self.lamp_site):
             problem = "请选择空旷岸边。"
         elif action == "destroy" and (t.obj not in BUILDINGS and t.obj != 35 or t.art == 1):
             problem = "请选择要拆除的建筑。"
@@ -686,18 +776,21 @@ class Game:
             return False
         self.cancel()
         task = Job(action, target, duration, product)
+        if action=="fish":
+            task.variant = self.search_count%4
+            self.search_count += 1
         if action=="chop":
             task.product = t.obj
         if action=="search":
             if t.obj in TREES:
-                task.duration = 3.
+                task.duration = 4.2
             task.variant = (self.seed + self.search_count + target[0]*7 + target[1]) % 4
             self.search_count += 1
         self._begin_task(task,route)
         return True
 
     def _begin_task(self, task, route):
-        if task.name=="gather":
+        if task.name in ("gather","beacon"):
             task.aim = self.pickup_aim(task.target,task.product,route)
         if route:
             self.route, self.queued = route, task
@@ -713,6 +806,8 @@ class Game:
 
     def prepare_build(self, target, product):
         t = self.tile(*target)
+        if target==self.lamp_site:
+            return "这里立着岸灯，请换一处空地。"
         if t.unfinished:
             return ""
         if product not in BUILDINGS:
@@ -748,6 +843,9 @@ class Game:
     def _start_build(self, job):
         t = self.tile(*job.target)
         if not t.unfinished:
+            self.flowers.discard(job.target)
+            self.roots.pop(job.target,None)
+            self.patches.pop(job.target,None)
             self.finds.pop(job.target,None)
             self.regrow.pop(job.target,None)
             t.obj, t.work = job.product, BUILD_WORK
@@ -786,8 +884,9 @@ class Game:
         # between them leaves a real, clickable stack, never a standing tree.
         t = self.tile(*job.target)
         when = timing.chop_time(job)
-        if when >= timing.BREAK and t.obj in TIMBER:
+        if when >= timing.BREAK and t.obj in TREES:
             job.product = t.obj
+            ecology.cut(self,job.target,t.obj)
             t.obj, t.offset = -1, None
             self.regrow.pop(job.target,None)
             self.finds[job.target] = forage.WOODPILE
@@ -808,8 +907,14 @@ class Game:
             self.job = job
             self._start_build(job)
             return
-        if action == "catch":
+        if action in ("uproot","plant"):
+            garden.finish(self,job)
+        elif action in ("swim","ashore"):
+            waters.finish(self,job)
+        elif action == "catch":
             critters.finish(self,job)
+        elif action == "beacon":
+            beacon.finish(self,job)
         elif action == "gather":
             return  # The hand already took it at PICKUP_CONTACT.
         elif action == "use":
@@ -831,9 +936,15 @@ class Game:
             if job.product == forage.CHIME:
                 self.journal.mark(f"story{forage.CHIME}")
                 self.audio_events.append("归岸风铃")
+            if job.product == forage.LANTERN:
+                self.journal.mark("lantern")
             self.journal.made.append(job.product)
-            self.notify("制作完成，" + NAMES[job.product] + "。" if job.product != forage.CHIME
-                        else "归岸风铃响了三声。求救信号积累速度提高 25%。")
+            if job.product == forage.CHIME:
+                self.notify("归岸风铃响了三声。求救信号积累速度提高 25%。")
+            elif job.product == forage.LANTERN:
+                self.notify("月露灯系在了背包上，入夜会自己亮起来。")
+            else:
+                self.notify("制作完成，" + NAMES[job.product] + "。")
         elif action == "search":
             if t.obj in (36, 37):
                 if not self.boating:
@@ -845,19 +956,9 @@ class Game:
                     return
                 self.gain(item, 1)
                 self.notify("打捞得到" + NAMES[item] + "。")
+                self.journal.mark("search")
             else:
-                # A branch falls into the leaf litter during a tree search.
-                item = 143 if t.obj in TREES else self.rng.choice(list(MATERIALS.keys())[::2])
-                gains = [(item, self.rng.randint(1, 2))]
-                if t.art in (0, 4):
-                    gains.append((self.rng.choice([147, 149]), 1))
-                totals = {}
-                for item, count in gains:
-                    self.gain(item, count)
-                    totals[item] = totals.get(item, 0) + count
-                prefix = "树下找到 " if t.obj in TREES else "找到 "
-                self.notify(prefix + "、".join(f"{NAMES[i]} ×{n}" for i, n in totals.items()))
-            self.journal.mark("search")
+                ecology.harvest(self,job)
         elif action == "chop":
             self._advance_chop(job)
         elif action == "eat":
@@ -882,7 +983,19 @@ class Game:
             self.bandages -= 1
             self.health = min(100, self.health + 20)
             self.journal.mark("care")
-        elif action in ("fish", "hunt"):
+        elif action in ("fish","scoop"):
+            if action=="scoop":
+                self.fish_gone[job.target] = ecology.now(self)+(120 if job.grade else 35)
+            count = (1,2,3)[job.grade] if action=="fish" else (0,1,2)[job.grade]
+            if count:
+                self.gain(forage.FISH,count)
+                self.journal.mark("fish" if action=="fish" else "handfish")
+                size = ("小鱼","肥鱼","大鱼")[job.grade]
+                self.notify(f"钓到一条{size} · 鲜鱼 ×{count}  可在篝火旁烤熟" if action=="fish"
+                            else f"徒手捞到鲜鱼 ×{count}，带回营地烤熟吧。")
+            else:
+                self.notify("鱼从指缝溜走了。跟着水里的鱼影再试试。")
+        elif action=="hunt":
             self.food = min(100, self.food + 20)
             self.journal.mark(action)
             self.notify("获得一顿食物，饱食 +20。")
@@ -892,9 +1005,10 @@ class Game:
             rewards = random.Random(self.seed + t.cache).sample(list(MATERIALS), 3)
             for item in rewards:
                 self.gain(item, 2)
+            extra = beacon.salvage(self,t.cache)
             t.cache = -1
             self.journal.mark("cache")
-            self.notify("箱中收获 " + "、".join(NAMES[i] + " ×2" for i in rewards))
+            self.notify("箱中收获 " + "、".join(NAMES[i] + " ×2" for i in rewards) + extra)
         elif action == "light":
             t.obj, t.fuel, t.fire_id = 35, 800.0, self.next_fire
             t.offset = None
@@ -989,11 +1103,19 @@ class Game:
             return
         if self.state != "play":
             return
-        self.minute = min(720, self.minute + dt * 2.5)
-        self.food = max(0, self.food - dt * .075)
-        self.water = max(0, self.water - dt * .10)
-        if self.weather:
-            self.water = min(100, self.water + dt * .05)
+        self.minute = min(seasons.BEDTIME, self.minute + dt * 2.5)
+        ecology.advance(self,dt)
+        waters.advance(self,dt)
+        if self.torch and seasons.bloom(self) and not self.own(forage.LANTERN):
+            self.torch = max(0.,self.torch-dt*(1+.35*self.weather))
+            if not self.torch:
+                self.notify("火把烧尽了。回营地或再扎一支吧。")
+        # Stretch the old food and water budget across the longer walking day.
+        self.food = max(0, self.food - dt * .06)
+        self.water = max(0, self.water - dt * .08)
+        season,weather = self.season,self.weather
+        if weather and season!=seasons.WINTER:
+            self.water = min(100, self.water + dt * .04)
         elif 240 <= self.minute < 480:
             self.water = max(0, self.water - dt * .03125)
         self.health = min(100, max(0, self.health + dt * (self.water + self.food - 100) * .0025))
@@ -1008,18 +1130,20 @@ class Game:
             self.last_chance = False
         if self.health <= 0:
             self.state, self.state_time = "dying", 0
+            self.returning = False
             self.route.clear()
             self.job = self.queued = None
             return
-        if self.minute >= 660 and not self.dusk_notice:
-            self.notify("天色渐暗了，记得留意今晚的住处。")
+        if seasons.REMINDER<=self.minute<seasons.BEDTIME and not self.dusk_notice and self.notice_time<=0:
+            self.notify("21 点就要休息了，今晚在哪儿歇脚呢？")
             self.dusk_notice = True
-        growth = 1.4 if self.weather else 1
+        berries = seasons.growth(season,weather,29)
+        fields = seasons.growth(season,weather,38)
         has_fire = has_sos = False
         for column in self.tiles:
             for t in column:
                 if t.crop > 0 and (t.obj != 38 or t.art == 4):
-                    t.crop = max(0, t.crop - dt * growth)
+                    t.crop = max(0, t.crop - dt * (fields if t.obj==38 else berries))
                 if t.obj == 42 and not t.unfinished:
                     has_sos = True
                 if t.obj == 35:
@@ -1034,7 +1158,8 @@ class Game:
         if self.approaching_pickup():
             # Manual movement can leave us anywhere in this cell. No gesture
             # time accrues until the last real footstep has landed.
-            if self.position != self.job.target or self.find_at(self.job.target) != self.job.product:
+            if (self.position != self.job.target or
+                    self.job.name=="gather" and self.find_at(self.job.target) != self.job.product):
                 self.cancel()
             else:
                 self._walk_step(self.job.aim,dt)
@@ -1057,7 +1182,7 @@ class Game:
                 critters.aim(self,self.job)
         if self.state != "play":
             return
-        if self.minute >= 720 and not self.job and not self.route:
+        if self.minute >= seasons.BEDTIME and not self.swimming and not (self.job or self.route or self.queued):
             if not self.dusk_spoken:
                 self.dusk_spoken = True
                 self.notify(self.rng.choice(("收工了，明天再接着干。", "忙了一天，该睡一觉了。", "今天就到这里吧。", "听，海浪在催我休息。")))
@@ -1066,8 +1191,10 @@ class Game:
                 self._nightfall()
         if has_fire and has_sos and self.own(C["ROHFERNROHR"]) and not self.boating:
             boost = 1.25 if self.own(forage.CHIME) else 1
+            if self.lamp_site:
+                boost *= 1 + beacon.BONUS
             self.signal = min(360000, self.signal + dt * 2500 * boost * (1, .65, .3)[self.weather])
-        if (self.signal >= 360000 and self.state == "play" and not self.boating
+        if (self.signal >= 360000 and self.state == "play" and not (self.boating or self.swimming)
                 and not (self.job or self.route or self.queued)
                 and getattr(self, "_rescue_attempt", None) != self.changed):
             from .cinematics import start_rescue
@@ -1077,12 +1204,12 @@ class Game:
     def route_aim(self):
         """Get back onto a clear centre line after off-centre manual movement."""
         target = self.route[0]
-        if len(self.route)==1 and self.queued and self.queued.name=="gather":
+        if len(self.route)==1 and self.queued and self.queued.name in ("gather","beacon"):
             # Do not walk over a find to reach the centre then double back.
             # A tree at our back may require the original clear centre line.
             if not self.trunk_in_way(*self.queued.aim):
                 return self.queued.aim
-        if self.boating or not self.trunk_in_way(*target):
+        if self.swimming or self.boating or not self.trunk_in_way(*target):
             return target
         x, y = self.position
         if not self.trunk_in_way(x, y):
@@ -1104,7 +1231,7 @@ class Game:
         aim = self.route_aim()
         arrived = self._walk_step(aim,dt)
         if arrived and (aim == self.route[0] or
-                        (len(self.route)==1 and self.queued and self.queued.name=="gather"
+                        (len(self.route)==1 and self.queued and self.queued.name in ("gather","beacon")
                          and aim==self.queued.aim)):
             self.route.pop(0)
         if arrived or self.position != start:
@@ -1116,7 +1243,7 @@ class Game:
         qx, qy = project(tx, ty)
         length = math.hypot(qx - px, qy - py)
         quiet = self.sneaking
-        step = dt * (48 if self.boating else 19 if quiet else 42)
+        step = dt * (30 if self.swimming else 48 if self.boating else 19 if quiet else 42)
         if length <= step:
             self.x, self.y = tx, ty
             return True
@@ -1157,11 +1284,16 @@ class Game:
             self.health = min(100, self.health + (20 if shelter == 45 else -5 if shelter == 39 else outdoors))
         self.night_health_applied = False
         self.day += 1
+        self.stamina = 100.
+        waters.waterline(self)
         self.changed += 1
         self.minute = 0
         self.journal = Journal()
         self.dusk_spoken, self.dusk_wait = False, 0
         self.dusk_notice = False
+        if (self.day-1)%seasons.DAYS==0:
+            current = seasons.YEAR[self.season]
+            self.notify(f"{current.name}天到了。"+current.detail)
         self.state, self.state_time = ("sleep_exit" if shelter in (39, 45) else "play"), 0
         if self.health <= 0:
             if not self.last_chance:
@@ -1182,9 +1314,15 @@ class Game:
         payload["sparse_finds"] = True
         payload["bank_soil"] = True
         payload["search_count"] = self.search_count
+        payload.update(ecology.save(self))
+        payload.update(waters.save(self))
+        payload.update(garden.save(self))
+        payload['torch'] = self.torch
         payload["animals"] = [[x,y,asdict(a)] for (x,y),a in self.animals.items()]
         payload["catches"] = self.catches
         payload["memories"] = self.memories
+        payload["start_season"] = self.start_season
+        payload["lamp_parts"], payload["lamp_site"] = self.lamp_parts, self.lamp_site
         payload["notice"], payload["notice_time"] = self.notice, self.notice_time
         payload["cinematic"] = self.cinematic
         payload["dusk_spoken"], payload["dusk_wait"] = self.dusk_spoken, self.dusk_wait
@@ -1219,6 +1357,9 @@ class Game:
         if not isinstance(data["seed"], int):
             raise ValueError("存档中的岛屿编号无效")
         game = cls(data["seed"], generate=False)
+        game.start_season = data.get("start_season",seasons.SPRING)
+        if type(game.start_season) is not int or game.start_season not in range(len(seasons.YEAR)):
+            raise ValueError("存档中的季节无效")
         scalar_fields = {"seed", "x", "y", "water", "food", "health", "day", "minute", "stored_water",
                          "bandages", "waterskin", "boating", "signal", "state", "state_time", "next_fire",
                          "treasure", "intro_wreck", "river", "low_warning", "rescue", "cinematic", "dusk_spoken", "dusk_wait", "dusk_notice", "last_chance", "night_health_applied", "notice", "notice_time"}
@@ -1243,9 +1384,11 @@ class Game:
         if not (-.5 < game.x < 59.5 and -.5 < game.y < 59.5 and isinstance(game.day, int) and game.day >= 1):
             raise ValueError("存档中的人物位置无效")
         game.x, game.y = max(0, game.x), max(0, game.y)
+        if "start_season" not in data and game.state in ("play","critical"):
+            game.dusk_wait,game.dusk_spoken,game.dusk_notice = 0.,False,False
         if not (isinstance(game.next_fire, int) and game.next_fire >= 1 and 0 <= game.dusk_wait < 1e9
                 and 0 <= game.stored_water <= 3 and 0 <= game.bandages <= 3 and 0 <= game.signal <= 360000
-                and 0 <= game.minute <= 720 and isinstance(game.notice, str) and 0 <= game.notice_time <= 60):
+                and 0 <= game.minute <= seasons.BEDTIME and isinstance(game.notice, str) and 0 <= game.notice_time <= 60):
             raise ValueError("存档中的补给或时间无效")
         def point(values, *, grid=False):
             return (len(values) == 2 and all(math.isfinite(v) and abs(v) < 10000 for v in values)
@@ -1253,7 +1396,7 @@ class Game:
         if (not point(game.treasure) or not point(game.intro_wreck, grid=True)
                 or not all(isinstance(i, int) for i in game.intro_wreck)):
             raise ValueError("存档中的岛屿坐标无效")
-        if not (0 <= game.water <= 100 and 0 <= game.food <= 100 and 0 <= game.health <= 100 and 0 <= game.minute <= 720):
+        if not (0 <= game.water <= 100 and 0 <= game.food <= 100 and 0 <= game.health <= 100 and 0 <= game.minute <= seasons.BEDTIME):
             raise ValueError("存档中的资源或时间无效")
         states = {"intro", "play", "critical", "dying", "dead", "night", "sleep_enter", "sleep_exit", "crossing",
                   "rescue_walk", "rescue_approach", "rescue_board", "rescue_depart", "credits"}
@@ -1281,6 +1424,11 @@ class Game:
         if not data.get("bank_soil"):
             game.irrigate()
         forage.restore(game,data)
+        ecology.restore(game,data)
+        game.torch = data.get('torch',0.)
+        if not 0<=game.torch<=120:
+            raise ValueError('火把记录无效')
+        beacon.restore(game,data)
         critters.restore(game,data)
         game.journal = Journal(**data["journal"])
         game.journal.loot = {int(k): int(v) for k, v in game.journal.loot.items()}
@@ -1312,7 +1460,10 @@ class Game:
                         raise ValueError("存档中的动作位置无效")
                     saved_job["aim"] = tuple(saved_job["aim"])
                 if (saved_job.get("hit") is not None and type(saved_job["hit"]) is not bool
-                        or saved_job.get("variant",0) not in range(4)):
+                        or saved_job.get("variant",0) not in range(4)
+                        or not -1<=saved_job.get("stop",-1)<=1
+                        or type(saved_job.get("attempted",False))!=bool
+                        or type(saved_job.get("grade",0))!=int or saved_job.get("grade",0) not in range(3)):
                     raise ValueError("存档中的动作细节无效")
                 if saved_job["name"] == "build" and saved_job["product"] not in BUILDINGS:
                     tile = game.tile(*saved_job["target"])
@@ -1327,6 +1478,13 @@ class Game:
                for (x, y), (u, v) in zip([game.position] + game.route, game.route)):
             raise ValueError("存档中的移动路线不连续")
         for job in (game.job,game.queued):
+            if job and job.name=="beacon":
+                if (game.boating or job.product!=-1 or beacon.problem(game,job.target)
+                        or job.aim not in game.pickup_spots(job.target,-1)
+                        or job is game.queued and (not game.route or game.route[-1]!=job.target or job.elapsed)
+                        or job is game.job and (game.route or game.position!=job.target
+                                               or job.elapsed and (game.x,game.y)!=job.aim)):
+                    raise ValueError("存档中的岸灯施工进度无效")
             if not job or job.name!="gather":
                 continue
             waiting = job is game.queued
@@ -1344,6 +1502,8 @@ class Game:
                     or bool(job.hit) != (job.elapsed>=timing.PICKUP_CONTACT*job.duration)
                     or game.find_at(job.target) != (None if job.hit else job.product)):
                 raise ValueError("存档中的采集进度无效")
+        waters.restore(game,data)
+        garden.restore(game,data)
         if game.state.startswith("rescue") and not game.rescue or game.state == "crossing" and not game.cinematic:
             raise ValueError("存档缺少演出进度")
         if game.state == "crossing":

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import time
+from . import seasons
 
 
 def snapshot(path, *, archive=False):
@@ -31,7 +32,11 @@ def describe(path, *, current=False):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         saved = datetime.fromtimestamp(path.stat().st_mtime).strftime("%m/%d  %H:%M")
         day, minute, seed = int(data["day"]), int(data["minute"]), int(data["seed"])
-        identity = f"第 {day} 天   {6 + minute // 60:02}:{minute % 60:02}    ·    岛屿 {seed:04d}"
+        start = data.get("start_season",seasons.SPRING)
+        if type(start) is not int or start not in range(4):
+            raise ValueError
+        season = seasons.YEAR[seasons.index(day,start)]
+        identity = f"{season.name}  第 {day} 天   {seasons.clock(minute)}    ·    岛屿 {seed:04d}"
         if current:
             return identity
         title = "上次保存" if path.name == "journey-previous.json" else "旅程备份"

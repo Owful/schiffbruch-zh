@@ -59,12 +59,19 @@ def species(habitat, obj):
 
 
 def tree_name(game,x,y,obj=None):
+    if (x,y) in game.cultivars:
+        return game.cultivars[x,y]
+    if (x,y) in game.roots:
+        return game.roots[x,y].name
     # An irrigation pipe can transform the grass, never a mature tree.
     t = game.tile(x,y)
     piped = t.art == 4 and not any(
         n.art == LAKE or 1 <= n.obj <= 24
         for col in game.tiles[max(0,x-1):x+2] for n in col[max(0,y-1):y+2])
-    return species(zone(game.seed,x,y,t,ignore_pipes=piped),t.obj if obj is None else obj)
+    name = species(zone(game.seed,x,y,t,ignore_pipes=piped),t.obj if obj is None else obj)
+    if name=="阔叶树" and (game.seed+x*7+y*11)%3:
+        return "野果树"
+    return name
 
 
 def adjacent_zones(game,x,y,region):
@@ -113,7 +120,7 @@ def grow_lake(game):
                 continue
             pool.add((u, v))
             todo.extend(game.neighbors(u, v))
-        if (x, y) in pool and len(pool) >= 6:
+        if (x, y) in pool and len(pool) >= 10:
             choices.append((len(pool) + rng.uniform(0, 5), pool))
     if choices:
         for p in max(choices, key=lambda a: a[0])[1]:

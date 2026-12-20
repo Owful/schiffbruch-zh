@@ -53,23 +53,32 @@ def cues(g,job,take):
         return [(.25*d,"field_gather_grass_0.wav",.27,6),
                 (.37*d,"field_pluck.wav",.43,7),(.635*d,"eat.wav",.5,6)]
     if name=="search" and g.tile(*job.target).obj in TREES:
-        twig = (.244,.32) if job.variant>=2 else (.29,)
+        twig = (.33,.43) if job.variant>=2 else (.40,)
         return [(.22*d,sound(g,job,take),.54,6),
                 *((hit*d,"field_twig.wav",.33,7) for hit in twig),(.68*d,"field_pluck.wav",.26,7)]
     if name=="gather":
         return [(.09*d,sound(g,job,take),.48,6),(timing.PICKUP_CONTACT*d,pickup(job.product),.4,7)]
+    if name=="scoop":
+        return [(.35*d,"field_gather_water_0.wav",.3,6),(.69*d,"platsch.wav",.24,7)]
     if name=="fish":
         return [(.125*d,"angel.wav",.44,6),(.56*d,"field_gather_water_1.wav",.48,6),
                 (.82*d,"field_twig.wav",.23,6)]
     if name=="use":
-        clip = {f.RATION:"eat.wav",f.ROAST:"eat.wav",f.BALM:"bandage.wav"}.get(job.product,"knistern.wav")
+        clip = {f.RATION:"eat.wav",f.ROAST:"eat.wav",f.GRILLED:'eat.wav',f.FRUIT:"eat.wav",f.COCONUT:"trinken.wav",f.BALM:"bandage.wav"}.get(job.product,"knistern.wav")
         return [((.45 if clip=="eat.wav" else .23)*d,clip,.5,6)]
     if name in ("light","feed"):
         return [(.35*d,"field_twig.wav",.32,6),(.49*d,"knistern.wav",.51,7)]
-    if name in ("open","build","dig","destroy"):
-        shovel = name=="dig" or (name=="build" and job.product==38)
+    if name=="open":
+        return [(t*d,"hammer.wav",gain,6) for t,gain in zip(timing.BOX_HITS,(.43,.49,.64))]+[
+            (timing.BOX_HITS[-1]*d,"field_twig.wav",.48,7),(.86*d,"field_hand.wav",.4,7)]
+    if name=="beacon":
+        return [(t*d,"hammer.wav",.41,6) for t in timing.LAMP_TAPS]+[
+            (.52*d,"field_hand.wav",.45,7),(.69*d,"field_pebble.wav",.28,6),
+            (.81*d,"knistern.wav",.37,7)]
+    if name in ("build","dig","destroy","uproot","plant"):
+        shovel = name in ("dig","uproot","plant") or (name=="build" and job.product==38)
         clip = "schaufeln.wav" if shovel else "hammer.wav"
-        cycle = .8 if name=="open" else .86 if shovel else timing.AXE_CYCLE if name=="destroy" else .62
+        cycle = .86 if shovel else timing.AXE_CYCLE if name=="destroy" else .62
         lead = .14 if shovel else .12 if name=="destroy" else .24
         return [(lead+i*cycle,clip,.46,6) for i in range(7) if .1*d<=lead+i*cycle<.94*d]
     if name in ("drink","fill","bandage","hunt"):

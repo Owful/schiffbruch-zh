@@ -9,7 +9,7 @@ from .terrain import DIRECTIONS, MOUTH, SPRING, flow
 PINS = {
     "淡水": (102, 199, 224), "营地": (255, 204, 129), "独木舟": (184, 224, 202),
     "沉船": (202, 167, 137), "补给箱": (233, 147, 101), "求救标记": (230, 220, 175),
-    "路标": (255,156,167), "遗物": (199,164,250),
+    "路标": (255,156,167), "遗物": (199,164,250), "岸灯": (255,233,100),
 }
 GOLD = (244, 207, 140)
 INK = (15, 33, 38)
@@ -30,6 +30,8 @@ def landmark(tile):
 def pin(game,x,y):
     if not game.tile(x,y).seen:
         return None
+    if game.lamp_site == (x,y):
+        return "岸灯"
     item = game.find_at((x,y))
     if item in forage.STORY:
         return "遗物"
@@ -239,7 +241,7 @@ def overview(app):
     target = location(app.pointer(), True)
     if target and app.game.tile(*target).seen:
         tile = app.game.tile(*target)
-        info=forage.NAMES.get(app.game.find_at(target)) or landmark(tile) or app.describe_tile(tile)
+        info=forage.NAMES.get(app.game.find_at(target)) or pin(app.game,*target) or app.describe_tile(tile)
         app.text(info,987,562,16,GOLD)
         height=relief.target_metres(app.game, target)
         app.text(f"海拔 {height} 米   ·   {relief.relative(app.game,target)}",987,592,15)
@@ -249,4 +251,4 @@ def overview(app):
         pg.draw.circle(app.screen, INK, coordinate(*target, True), 10, 3)
         pg.draw.circle(app.screen, GOLD, coordinate(*target, True), 9, 1)
     else:
-        app.text("指向已探索的位置，查看海拔和高差",968,665,15,muted)
+        app.text("指向已探索的位置，查看海拔和高差",968,622,15,muted)

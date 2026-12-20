@@ -5,6 +5,7 @@ from random import Random
 import pygame as pg
 
 from .relief import ALPHA, blend
+from . import seasons
 
 # Bark, deep foliage, midtones, sun-facing leaves. The same light falls
 # from screen left as on the terrain. Keep red reserved for ripe berries.
@@ -61,10 +62,6 @@ def palm(s, name, crown, lean, colors):
         side = -1 if i%2 else 1
         frond(s, (x,y), side, min(dx,18-side*(x-20)), dy, arc,
               6 if banana else 4, colors, banana)
-    if not banana:
-        for u, v in [(x+1,y+4), (x-2,y+3)]:
-            pg.draw.circle(s, BARK[0], (u,v), 2)
-            pg.draw.circle(s, '#e1973e', (u-1,v-1), 1)
     frond(s, (x,y), lean, 6, 9, 1, 4, colors, banana)
 
 
@@ -109,8 +106,59 @@ def conifer(s, rng, x, y, colors, slender):
                 s.set_at((x0-reach+1,v-2), high)
 
 
-@lru_cache(maxsize=320)
-def tree(name, variant, frame):
+def palette(name,season):
+    if name in ("野果树","大榕树"):
+        name = "阔叶树" if name=="野果树" else "榕树"
+    if name=="枯木":
+        return None
+    if season==seasons.WINTER:
+        if name in ("山松","风剪松","椰树","芭蕉"):
+            return ("#1f3b4e","#285353","#477668","#95b9ae","#e2eff4")
+        return ("#39435a","#44586a","#607e92","#9bb4c1","#dfeef1")
+    if season==seasons.AUTUMN:
+        if name in ("蓝花楹","水杉"):
+            return ("#552f3a","#853632","#c14a27","#ef7633","#ffb04b")
+        if name in ("阔叶树","金合欢"):
+            return ("#5e3c2f","#914728","#c67628","#ffa631","#ffdb67")
+        if name in ("海桐","榕树"):
+            return ("#394330","#616329","#a89131","#deaa36","#f4d655")
+    if season==seasons.SPRING:
+        if name in ("蓝花楹","海桐"):
+            return ("#5c3c60","#8f5179","#c173a2","#f49caf","#ffe1d7")
+        if name in ("榕树","金合欢","阔叶树"):
+            return ("#21453d","#34643f","#598e43","#97c851","#e1ef89")
+        if name=="水杉":
+            return ("#153e39","#266253","#4b9968","#8bc972","#cee89b")
+    return LEAVES[name]
+
+
+@lru_cache(maxsize=120)
+def foliage(image,season):
+    """Recolour leaves on legacy sprites while preserving fruit and timber."""
+    if season==seasons.SUMMER:
+        return image
+    tints = ((149,211,74),None,(232,140,46),(174,207,227))
+    key = image.get_colorkey()
+    s = image.copy()
+    for x in range(s.get_width()):
+        top = True
+        for y in range(s.get_height()):
+            color = s.get_at((x,y))
+            if color==key or not color.a:
+                continue
+            r,g,b = color[:3]
+            if g>r*1.08 and g>b*1.15:
+                if top and season==seasons.WINTER:
+                    s.set_at((x,y),"#e3f3fb")
+                else:
+                    tint = tuple(round(c*(.35+g/380)) for c in tints[season])
+                    s.set_at((x,y),blend((r,g,b),tint,.44 if not season else .76))
+            top = False
+    return s
+
+
+@lru_cache(maxsize=768)
+def tree(name, variant, frame, season=seasons.SUMMER):
     s = pg.Surface((41,45))
     s.fill(ALPHA)
     s.set_colorkey(ALPHA)
@@ -128,7 +176,7 @@ def tree(name, variant, frame):
         pg.draw.line(s, BARK[2], (19,39),(20+v,42))
     limb(s, [(20,43),(20,33),(x-lean,26),(x,y)], 3)
     pg.draw.line(s,BARK[3],(19,40),(19,35))
-    colors = LEAVES.get(name)
+    colors = palette(name,season)
     if name in ("椰树","芭蕉"):
         palm(s,name,(x,y),lean,colors)
     elif name in ("山松","水杉"):
@@ -158,4 +206,19 @@ def tree(name, variant, frame):
             for i in range(6):
                 u, v = rng.randrange(12,28), rng.randrange(y-4,y+6)
                 pg.draw.line(s,'#fff3bd',(u,v),(u+1,v))
+    if colors and season==seasons.SPRING and name in ("蓝花楹","海桐","阔叶树"):
+        for _ in range(12):
+            u,v = x+rng.randint(-12,12),y+rng.randint(-9,6)
+            if s.get_at((u,v))[:3]!=ALPHA:
+                pg.draw.line(s,'#ff9fb2',(u-1,v),(u+1,v))
+                pg.draw.line(s,'#ffe7de',(u,v-1),(u,v))
+    if season==seasons.WINTER:
+        # Snow catches on upward facing branches, keeping gaps between boughs.
+        for u in range(2,39):
+            for v in range(1,32):
+                if s.get_at((u,v))[:3]!=ALPHA and s.get_at((u,v-1))[:3]==ALPHA:
+                    if rng.random()<.82:
+                        pg.draw.line(s,"#effaff",(u,v-1),(u,v+1))
+                    if name not in ("山松","水杉","风剪松"):
+                        break
     return s

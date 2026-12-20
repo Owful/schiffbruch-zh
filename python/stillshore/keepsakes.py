@@ -22,7 +22,49 @@ def icon(item):
     def oval(x,y,w,h,c):
         pg.draw.ellipse(dst,c,(x,y,w,h))
     ink,cream,gold,wood = '#303e38','#fff1c2','#f4bc59','#a6683d'
-    if item==f.WOODPILE:
+    if item in (f.FRUIT,f.COCONUT):
+        coconut = item==f.COCONUT
+        oval(3,4,13,13,"#482f29")
+        oval(4,4,11,11,"#ae6231" if coconut else "#d33d39")
+        oval(5,5,7,6,"#e79943" if coconut else "#ff8345")
+        line((6,7),(8,6),cream)
+        if coconut:
+            for x,y in ((11,6),(9,9),(12,10)):
+                oval(x,y,2,2,ink)
+        else:
+            line((9,6),(10,2),wood,2)
+            oval(10,1,6,3,"#a2d34b")
+    elif item==f.TORCH:
+        line((5,16),(11,6),wood,3)
+        poly([(7,8),(9,3),(11,1),(14,4),(15,9),(11,11)],'#ed662b')
+        oval(9,5,5,5,'#ffdf62')
+    elif item in (f.FISH,f.GRILLED):
+        poly([(1,5),(6,8),(1,13)],"#66cbbd")
+        oval(4,3,14,11,ink)
+        oval(5,4,12,9,'#cd763a' if item==f.GRILLED else '#419fba')
+        oval(6,8,11,4,'#ffc66b' if item==f.GRILLED else '#c3f3da')
+        oval(13,5,3,3,ink)
+        dst.set_at((13,5),cream)
+    elif item in (f.MOON,f.LANTERN):
+        if item==f.LANTERN:
+            pg.draw.circle(dst,wood,(9,5),4,2)
+            oval(2,4,15,13,"#28363d")
+            oval(4,5,11,10,"#287587")
+            for y in (5,14):
+                line((3,y),(15,y),gold,2)
+        else:
+            line((9,7),(9,15),ink,3)
+            line((9,7),(9,15),"#5cbe8f")
+            for x in (3,15):
+                line((9,14),(x,10),"#1d554f",3)
+                line((9,13),(x,9),"#7ccc88")
+        py = 9 if item==f.LANTERN else 6
+        for dx,dy in [(0,-3),(-3,-1),(3,-1),(-2,2),(2,2)]:
+            oval(7+dx,py+dy-2,5,5,"#21839c")
+            oval(8+dx,py+dy-1,3,3,"#7bf5ee")
+        oval(7,py-2,5,5,"#d9fff3")
+        dst.set_at((9,py),cream)
+    elif item==f.WOODPILE:
         line((1,12),(14,5),ink,2)
         line((4,11),(3,7),wood)
         line((1,12),(14,5),gold)
@@ -145,6 +187,30 @@ def icon(item):
 def draw_icon(s,item,x,y,zoom=1.25):
     pic = pg.transform.scale_by(icon(item),zoom)
     s.blit(pic,pic.get_rect(center=(x,y)))
+
+
+def crickets():
+    """Two distant insects answering each other. Both rest at the loop seam."""
+    rate = 22050
+    samples = array("h",[0]) * (rate*12)
+    for caller,times in enumerate(((.15,.62,1.27,3.74,4.18,6.3,6.83,9.44,10.06,10.6),
+                                   (1.48,2.38,3.28,5.4,6.15,8.16,9.23,11.42))):
+        for j,start in enumerate(times):
+            for k in range(3+(j+caller)%3):
+                offset = round((start+k*(.043+.014*caller))*rate)
+                length = round((.029+.01*caller)*rate)
+                pitch = 3080-620*caller+45*math.sin(j)+12*k
+                for i in range(length):
+                    t = i/rate
+                    envelope = math.sin(math.pi*i/length)**2
+                    phase = math.tau*t*(pitch-42*i/length)
+                    samples[offset+i] += round((5700-2700*caller)*envelope*math.sin(phase))
+    buf = BytesIO()
+    with wave.open(buf,"wb") as w:
+        w.setparams((1,2,rate,0,"NONE","NONE"))
+        w.writeframes(samples.tobytes())
+    buf.seek(0)
+    return buf
 
 
 def chime():

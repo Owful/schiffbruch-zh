@@ -185,6 +185,9 @@ SCORES = {
     214:(3.05,".02 wood .38 flex .98 bind 1.49 weave 1.95 weave 2.32 tension 2.78 swish"),
     215:(3.08,".02 straw .36 flex .88 twine 1.26 weave 1.68 twine 2.16 bind 2.67 swish"),
     217:(1.7,".02 shell .25 ember .48 sizzle .91 sizzle 1.29 shell"),
+    224:(1.79,".01 wood .28 resin .64 twine .97 bind 1.31 straw 1.48 seat"),
+    225:(1.75,".03 swish .26 ember .51 sizzle 1.01 sizzle 1.39 fold"),
+    220:(3.12,".02 shell .29 pluck .62 twine 1.02 weave 1.36 weave 1.78 bind 2.18 shell 2.52 line 2.65 bell"),
 }
 # Clip, level, playback rate, duration, start offset.
 LAYERS = {
