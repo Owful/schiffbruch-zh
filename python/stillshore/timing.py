@@ -17,7 +17,7 @@ LOGS_READY = LIFT-PICKUP_CONTACT*LOG_SECONDS
 STAGE_WORK = 2.
 STAGE_SECONDS = 2.35
 DURATIONS = {
-    "search":2.3, "eat":2.8, "drink":1.65, "fill":2., "bandage":2.4,
+    "watch":3.8, "search":2.3, "eat":2.8, "drink":1.65, "fill":2., "bandage":2.4,
     "chop":CHOP_SECONDS, "fish":5., "hunt":3., "open":2.9, "light":2.1,
     "feed":2., "rest":3.6, "build":STAGE_SECONDS, "dig":3.6, "board":1.1,
     "land":1.1, "destroy":3.6, "beacon":3.5,
@@ -42,6 +42,14 @@ def catch_progress(job):
 
 
 def tree_progress(job):
+    if job.beats:
+        from . import shake
+        end = shake.release(job)
+        if job.elapsed<.64:
+            return .218*job.elapsed/.64
+        if job.elapsed<=end:
+            return .218+.099*(job.elapsed-.64)/(end-.64)
+        return .317+.683*(job.elapsed-end)/(job.duration-end)
     # The first pull gives the player time to read the cue.
     u = job.elapsed/job.duration
     return u*.317/.43 if u<.43 else .317+(u-.43)*.683/.57

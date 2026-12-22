@@ -8,7 +8,7 @@ from .actor import (V, O, WIDTH, HEIGHT, EDGE, INK, GOLD, Pose, blank, oriented,
 from .model import BUILD_WORK, FIREPITS, LAKE, TREES, TRUNKS
 
 ORIGIN = O
-ACTIONS = {"search","gather","fish","drink","fill","catch","eat","use","bandage",
+ACTIONS = {"watch","warm","snuff","inspect","repair","sleep","seawater","sow","water","harvest","pick","search","gather","fish","drink","fill","catch","eat","use","bandage",
            "craft","chop","destroy","open","build","dig","plant","uproot","light","feed","rest",
            "hunt","board","land","beacon"}
 
@@ -139,7 +139,7 @@ def search(s,t,kind,variant,boat):
         stamp(s,cel(".Yb","bTo",".b."),p.hand-V(0,2))
 
 
-def fishing(s,t,water,boat,grade=0):
+def fishing(s,t,water,boat,grade=0,stress=0.,surge=0.,caught=True):
     # Raise, load the rod, cast, watch the float, strike, reel, unhook and pack.
     hold = pulse(t,.014,.102,.895,.98)
     cast = ease(t,.14,.26)
@@ -162,11 +162,11 @@ def fishing(s,t,water,boat,grade=0):
                                (.52,39),(.56,23),(.65,98),(.72,65),(.82,87),
                                (.87,83),(.945,12),(1,-10))+wave)
     axis = V(math.cos(theta),-math.sin(theta))
-    taut = pulse(t,.50,.56,.625,.70)
+    taut = max(stress,pulse(t,.50,.56,.625,.70))
     length = 24*ease(t,.02,.097)*(1-ease(t,.901,.985))
     tip = grip+axis*length+V(4,6)*taut
     mid = grip.lerp(tip,.57)+V(-1,-2.7)*taut
-    weight = O+water+V(0,math.sin(t*33)*.7+ease(t,.51,.555)*3)
+    weight = O+water+V(surge*4,math.sin(t*33)*.7+ease(t,.51,.555)*3+surge*2)
     bob = (tip+V(-1,6)).lerp(weight,cast)
     bob.y -= 7*math.sin(math.pi*cast)
     landing = grip+V(3,-2)
@@ -191,7 +191,7 @@ def fishing(s,t,water,boat,grade=0):
         dot(s,"#f6d68a",tip)
         stamp(s,cel("bk","Tb"),grip+V(0,1))
         dot(s,"#ffc384",grip)
-    if .615<t<.884:
+    if caught and .615<t<.884:
         fish = bob if t<.81 else landing.lerp(p.hip+V(2,0),ease(t,.81,.884))
         if .765<t:
             line(s,EDGE,p.other,fish,3)
@@ -240,7 +240,7 @@ def provisions(s,t,job,boat):
                 from .keepsakes import icon
                 prop = pg.transform.scale(icon(job.product),(7,6))
             else:
-                prop = cel(".e.", "crc","rRr",".b.") if job.name=="eat" else cel(".TTb","bttt",".bb.")
+                prop = cel(".e.", "crc","rRr",".b.") if job.name in ('eat','pick','harvest') else cel(".TTb","bttt",".bb.")
     elif name=="bandage":
         p.other = p.other.lerp(p.chest+V(3,3),work)
         p.hand = p.hand.lerp(p.other+V(-2+wave,-1+wave),work)
@@ -415,27 +415,30 @@ def settle(s,t,*,faint=False):
     p.draw(s)
 
 
-def inspect_tree(s,t,variant,item=143):
+def inspect_tree(s,t,variant,item=143,swing=None):
     # Brace against the bark, reach for a branch, follow what falls, then
     # sweep the litter around the roots, staying on the same side of the trunk.
     touch = pulse(t,.105,.225,.69,.79)
     pull = pulse(t,.20,.29,.31,.39)
-    knock = variant>=2
+    knock = variant>=2 and swing is None
+    if swing is not None:
+        pull = (.5+.43*swing)*pulse(t,.12,.22,.317,.40)
     if knock:
         pull = pulse(t,.13,.19,.205,.244)+pulse(t,.245,.283,.288,.32)
     knee = pulse(t,.405,.57,.765,.93)
     reach = pulse(t,.48,.6,.72,.82)
     look = pulse(t,.73,.83,.855,.945)
-    sweep = math.sin((t-.57)*math.tau*6)*reach
-    p = Pose(knee,1.8*touch+1.25*knee-1.35*pull,look="side" if touch>.5 else "three")
+    sweep = math.cos(math.pi*ease(t,.54,.73))*reach
+    weight = (.52 if swing is not None else 1.1)*pull
+    p = Pose(knee,1.8*touch+1.25*knee-weight,look="side" if touch>.5 else "three")
     p.tilt = int(.42<t<.87)
-    p.face.y -= 1.1*pull
-    p.sway = -pull-knee
+    p.face.y -= .52*weight
+    p.sway = -.65*weight-knee
     p.other = p.other.lerp(O+V(10,-13+6*knee),touch)
     if knock:
         p.hand = p.hand.lerp(O+V(11-8*pull,-12-4*pull),pulse(t,.11,.185,.345,.465))
     else:
-        p.hand = p.hand.lerp(O+V(10-2*pull,-17-2*(variant%2)+4*pull),pulse(t,.13,.237,.345,.47))
+        p.hand = p.hand.lerp(O+V(10-1.55*pull,-17-1.3*(variant%2)+2.45*pull),pulse(t,.12,.214,.345,.47))
     p.hand = p.hand.lerp(O+V(6+sweep*2,-1.5-abs(sweep)),reach)
     p.hand = p.hand.lerp(p.chest+V(5,-1),look)
     p.draw(s)
@@ -445,10 +448,10 @@ def inspect_tree(s,t,variant,item=143):
     trace(s,O+V(8,-1),(t-.62)/.15,"forest",-1)
 
 
-def harvest(s,t,crop):
+def harvest(s,t,crop,eat=True):
     knee = pulse(t,.12,.30,.50,.705)
     reach = pulse(t,.19,.32,.395,.57)
-    taste = pulse(t,.52,.675,.767,.87)
+    taste = pulse(t,.52,.675,.767,.87) if eat else 0.
     tug = pulse(t,.32,.39,.405,.465)
     p = Pose(knee,2.45*knee-1.1*tug,look="side" if knee>.25 else "three")
     p.tilt = int(knee>.37)
@@ -550,11 +553,93 @@ def tend(s,t,feed,dy):
             line(s,GOLD,tip,tip-V(0,2))
 
 
+def haul(s,t,delta):
+    # Cast a line from the seated pose, then pull the load over the gunwale.
+    cast = pulse(t,.08,.33,.49,.75)
+    tug = pulse(t,.38,.57,.74,.93)
+    p = Pose(.12,1.9*cast-1.2*tug,look="side",boat=True)
+    p.hand += V(7*cast,-3*tug)
+    p.other += V(5*tug,-4*tug)
+    p.draw(s)
+    if .12<t<.89:
+        end = p.hand.lerp(O+V(min(51,abs(delta.x)/WIDTH),delta.y/HEIGHT),cast)
+        line(s,EDGE,p.hand,end,2)
+        line(s,"#d7c48c",p.hand,end)
+        ripple(s,end,(t-.32)/.31)
+        if .45<t<.85:
+            stamp(s,cel("bbbbb","yoyoy","ooYoo","bbbbb"),end-V(2,3))
+
+
+def lookout(s,t):
+    lift = pulse(t,.03,.23,.8,.98)
+    slope = math.sin(t*10)*.18
+    axis = V(1,slope)
+    p = Pose(0,.85*lift,look="side" if lift>.42 else "three")
+    eye = p.face+V(6,2)
+    base = p.hip.lerp(eye,lift)
+    p.hand = p.hand.lerp(base+V(2,2),lift)
+    p.other = p.other.lerp(base+axis*9+V(0,1),lift)
+    p.draw(s)
+    if lift>.06:
+        tip = base+axis*(5+9*lift)
+        line(s,INK,base,tip,5)
+        line(s,'#b9844b',base,tip,3)
+        line(s,'#ffe295',base+V(0,-1),tip+V(0,-1))
+        line(s,INK,tip-V(0,2),tip+V(0,2),3)
+        line(s,'#97dddc',tip-V(0,1),tip+V(0,1))
+        if .36<t<.74:
+            dot(s,'#f9facc',tip+V(1,-2))
+
+
+def cultivate(s,t,water):
+    bend = pulse(t,.10,.32,.69,.9)
+    wave = math.sin(t*14)
+    p = Pose(.93*bend,2.3*bend,look="side" if bend>.3 else "three")
+    p.hand = p.hand.lerp(O+V(8+wave*2,-7 if water else -3),bend)
+    p.other = p.other.lerp(O+V(6,-5),bend)
+    p.draw(s)
+    if water and .17<t<.8:
+        stamp(s,cel(".b..","klk.","kEek","kddk",".kk."),p.hand-V(2,3))
+    if .32<t<.69:
+        for i in range(4):
+            u = (t*6+i*.32)%1
+            dot(s,"#8ad0eb" if water else "#fbd478",p.hand+V(2+u*3,u*(7 if water else 3)))
+
+
+def cook(s,t,job,dy):
+    reach = pulse(t,.1,.32,.74,.89)
+    turn = math.sin(5*math.pi*t)
+    p = Pose(.77*reach,1.47*reach,look="side" if reach>.3 else "three")
+    p.hand = p.hand.lerp(O+V(7,-6+turn),reach)
+    p.other = p.other.lerp(O+V(8,-7-turn),reach)
+    p.draw(s)
+    if reach<.1 or job.name=="warm":
+        return
+    tip = p.hand.lerp(O+V(17/WIDTH,-1 if dy>0 else -16/HEIGHT),reach)
+    if job.name=="snuff":
+        trace(s,tip,(t-.2)*1.65,"sand",1)
+        return
+    line(s,EDGE,p.hand,tip,3)
+    line(s,"#dfaa65",p.hand,tip)
+    color = "#c1e2e0" if t<.55 else "#f4a34d"
+    if job.product==forage.GRILLED:
+        line(s,EDGE,tip-V(3,0),tip+V(3,0),5)
+        line(s,color,tip-V(3,0),tip+V(3,0),2+int(turn>0))
+        dot(s,EDGE,tip+V(2,0))
+        line(s,color,tip-V(4,0),tip-V(6,2),2)
+    else:
+        line(s,INK,tip-V(4,0),tip+V(4,0),5)
+        line(s,color,tip-V(3,1),tip+V(3,1))
+    for i in range(3):
+        vapor = (t*4+i/3)%1
+        dot(s,"#eadfc1",tip+V(i*2-2+turn,-4-vapor*5))
+
+
 def stance(g,job,face):
     """Local foot placement for a timed gesture. Never change the navigation grid."""
     tree = by_tree(g,job)
     fire = by_fire(g,job)
-    if not (tree or fire or job.name in ("chop","open","destroy","build","dig","eat","uproot","plant")):
+    if not (tree or fire or job.name in ("chop","open","destroy","build","dig","eat","uproot","plant","pick","harvest","water","sow","repair")):
         return V(),None
     dx,dy = target_offset(g,job)
     elapsed,total = work_clock(g,job)
@@ -571,7 +656,7 @@ def stance(g,job,face):
         y = .5
         start,stop = .092,timing.LAND/timing.LOGS_READY
         t = when/timing.LOGS_READY
-    elif job.name=="eat":
+    elif job.name in ('eat','pick','harvest'):
         reach = 17 if g.tile(*job.target).obj==38 else 12
         start,stop = .145,.87
     elif fire:
@@ -595,11 +680,12 @@ def stance(g,job,face):
 
 
 def by_tree(g,job):
-    return job.name=="search" and g.tile(*job.target).obj in TREES
+    return job.name in ('search','pick') and g.tile(*job.target).obj in TREES
 
 
 def by_fire(g,job):
-    return (job.name in ("light","feed") or job.name=="build" and job.product==46
+    return (job.name in ("light","feed","warm","snuff")
+            or job.name=="craft" and job.product in forage.COOKING or job.name=="build" and job.product==46
             or job.name=="destroy" and g.tile(*job.target).obj in FIREPITS)
 
 
@@ -619,9 +705,9 @@ def target_offset(g,job):
         offset = g.tree_root(*job.target)
     else:
         offset = job.target
-    if job.name=="eat" and g.tile(*job.target).obj==29:
+    if job.name in ('eat','pick','harvest') and g.tile(*job.target).obj==29:
         return V(g.bush_root(*job.target))-g.world_position()
-    if job.name=="eat" and g.tile(*job.target).offset is not None:
+    if job.name in ('eat','pick','harvest') and g.tile(*job.target).offset is not None:
         from .model import project
         tile = g.tile(*job.target)
         meta = g.data["sprites"][tile.obj]
@@ -632,7 +718,7 @@ def target_offset(g,job):
 
 def facing_left(g,job):
     if job.name=="search":
-        return target_offset(g,job).x<0 if by_tree(g,job) else bool(job.variant%2)
+        return target_offset(g,job).x<0 if by_tree(g,job) or g.tile(*job.target).obj in (36,37) else bool(job.variant%2)
     if job.name in ("fish","fill") or job.name=="drink" and job.product!=180:
         return water_target(g,job).x<0
     return target_offset(g,job).x<0
@@ -669,32 +755,55 @@ def frame(g,job):
         pose,_,_ = pickup_pose(g,job)
         pose.draw(s)
     elif by_tree(g,job):
-        from .ecology import stock
+        from .ecology import stock,pick_order
         items = stock(g,job.target)
-        inspect_tree(s,timing.tree_progress(job),job.variant,items[0] if items else None)
-    elif job.name=="eat":
-        harvest(s,t,g.tile(*job.target).obj==38)
+        if job.name=='pick':
+            items = pick_order(items)
+        from . import shake
+        inspect_tree(s,timing.tree_progress(job),job.variant,items[0] if items else None,
+                     shake.bend(job)*(1 if facing_left(g,job) else -1) if job.beats else None)
+    elif job.name in ('eat','pick','harvest'):
+        harvest(s,t,g.tile(*job.target).obj==38,job.name=='eat')
+    elif job.name in ("warm","snuff") or job.name=="craft" and job.product in forage.COOKING:
+        cook(s,t,job,target_offset(g,job).y)
     elif job.name in ("light","feed"):
         tend(s,t,job.name=="feed",target_offset(g,job).y)
-    elif job.name=="search":
+    elif job.name in ("search","inspect") and g.tile(*job.target).obj in (36,37):
+        haul(s,t,target_offset(g,job))
+    elif job.name in ("search","inspect","seawater"):
         kind = foley.surface(g,job.target)
-        if kind=="water" and not g.boating and not (1<=g.tile(*job.target).obj<=24):
+        if kind=='water' and not g.boating and job.name!='seawater' and not (1<=g.tile(*job.target).obj<=24):
             kind = "grass"
         search(s,t,kind,job.variant,g.boating)
     elif job.name=="fish":
         water = water_target(g,job)
         water.x = abs(water.x)/WIDTH
         water.y /= HEIGHT
-        fishing(s,t,water,g.boating,job.grade)
+        if job.duel:
+            from . import fishing as angling
+            u = angling.pose_time(job)
+            stress = job.duel['strain']*pulse(u,.25,.32,.56,.65)
+            mode = angling.state(job)
+            u2 = pulse(u,.26,.29,.55,.65)
+            water *= 1.-.58*job.duel["progress"]*u2
+            surge = math.sin(job.elapsed*24) if mode=="run" else .53*math.sin(job.elapsed*18) if mode=="warn" else 0.
+            stress = min(1.,stress+.17*u2*job.duel.get("grip",0))
+            fishing(s,u,water,g.boating,job.grade,stress,surge,bool(job.grade))
+        else:
+            fishing(s,t,water,g.boating,job.grade)
     elif job.name=="craft":
         workbench(s,t,job)
     elif job.name in ("open","beacon"):
         salvage(s,t,job.name=="beacon")
-    elif job.name in ("build","dig","destroy","uproot","plant"):
+    elif job.name=="watch":
+        lookout(s,t)
+    elif job.name in ("sow","water"):
+        cultivate(s,t,job.name=='water')
+    elif job.name in ("build","dig","destroy","uproot","plant","repair"):
         tool(s,t,job,elapsed)
     elif job.name=="hunt":
         sling(s,t)
-    elif job.name=="rest":
+    elif job.name in ('rest','sleep'):
         settle(s,t)
     elif job.name in ("board","land"):
         preparatory = pulse(t,0,.42,.66,1)

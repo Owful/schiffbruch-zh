@@ -3,7 +3,7 @@ import math
 from functools import lru_cache
 import pygame as pg
 
-from . import ecology, flora, habitats, keepsakes, forage, scenery, timing
+from . import shake, ecology, flora, habitats, keepsakes, forage, scenery, timing
 from .actor import V, xy, ease, pulse
 from .model import TIMBER
 
@@ -88,7 +88,7 @@ def shoot(name,stage,season):
     return s
 
 
-def rustle(s,base,root,name,u,side,variant,season,drops):
+def rustle(s,base,root,name,u,side,variant,season,drops,job,stock_size):
     pull = pulse(u,.216,.297,.318,.406)
     release = max(0,u-.317)
     bend = (-2.1*pull+1.9*math.sin(release*52)*math.exp(-release*11))*side
@@ -97,29 +97,47 @@ def rustle(s,base,root,name,u,side,variant,season,drops):
         for beat in (.244,.32):
             dt = max(0.,u-beat)
             bend += side*3.1*math.sin(dt*77)*math.exp(-dt*16)
+    if job.beats:
+        pull = (.5-.43*shake.bend(job)*side)*pulse(u,.11,.22,.317,.42)
+        # A sapling yields; the heavy trunk stays fixed while its tips flex.
+        bend = (1.15 if job.level==2 else 1.63)*shake.bend(job,.065)
+        bend -= side*.52*math.sin(release*32)*math.exp(-release*11)
+        for i,result in enumerate(job.beats):
+            if result>0:
+                litter(s,root,name,(job.elapsed-shake.peak(job,i))*1.4,side*(-1)**i,result,5,season)
     # Short strips flex progressively from root to crown, never moving the feet.
     for y in range(0,base.get_height(),2):
-        shift = round(bend*min(1.,max(0.,(base.get_height()-y-6)/20)))
+        shift = round(bend*ease(base.get_height()-y,10,32))
         s.blit(base,(root.x-base.get_width()//2+shift,root.y-base.get_height()+2+y),
                (0,y,base.get_width(),2))
-    if variant<2 and .06<u<.76:
+    if (variant<2 or job.beats) and .06<u<.54:
         # A hanging twig follows the fingers before springing back.
         a = root+V(0,-15)
-        tip = a+V(-side*(1.6+pull),2.6-(variant%2)+3*pull)*pulse(u,.06,.16,.46,.54)
+        tip = a+V(-side*(1.6+pull),1.8-(variant%2)+1.9*pull)*pulse(u,.06,.16,.46,.54)
         pg.draw.line(s,flora.BARK[1],xy(a),xy(tip),2)
         leaf(s,tip,name,variant,season)
-    litter(s,root,name,(u-.307)*3,-side,7+variant%2,11,season)
-    litter(s,root,name,(u-.345)*3,side,4,9,season)
-    if .317<u<.68:
+    litter(s,root,name,(u-.317)*3,-side,2+variant%2,6,season)
+    litter(s,root,name,(u-.345)*3,side,1,5,season)
+    if .317<=u<.68:
         for j,item in enumerate(drops):
+            # Start each fruit on its own branch. Roll towards the searching
+            # hand on the near side of the trunk and gather in a single sweep.
             drop = min(1.,max(0.,(u-.317-.016*j)/.205))
-            bounce = math.sin(min(1.,max(0.,u-.54)/.08)*math.pi)
-            pos = root+V(-side*(3+2*drop)+4*j,-22+22*drop**2-2*bounce)
-            pic = pg.transform.scale(keepsakes.icon(item),(8,7))
-            s.blit(pic,pic.get_rect(midbottom=xy(pos)))
+            k = stock_size-1-j
+            src = V((-4,5,-8,9)[k],-20+(2,0,-4,-2)[k])
+            dest = V(-side*(4+(j%2)*4)+(j//2)*2,1+(j%3))
+            bounce = math.sin(math.pi*ease(u,.522+.016*j,.596+.016*j))
+            pos = root+src.lerp(dest,drop*drop)
+            pos.y -= 2*bounce
+            gather = ease(u,.59+.012*j,.68)
+            pos = pos.lerp(root+V(-4*side,0),gather)
+            if u>=.317:
+                pic = pg.transform.scale(keepsakes.icon(item),(8,7))
+                s.blit(pic,pic.get_rect(midbottom=xy(pos)))
 
 
 def performance(g,job,clock,assets):
+    from . import botany
     x,y = job.target
     obj = g.tile(x,y).obj
     if obj not in (*TIMBER,34):
@@ -127,22 +145,26 @@ def performance(g,job,clock,assets):
     n = scenery.variation(g.seed,x,y)
     name = habitats.tree_name(g,x,y,obj) if obj in TIMBER else "榕树"
     frame = int(clock*2+n*.37)%4
-    if obj==34 and job.name=="search":
+    if obj==34 and job.name in ('search','pick'):
         tree = flora.foliage(assets.sprite(34,0),g.season)
     else:
-        tree = flora.tree(name,n%6,frame if job.name=="search" else 0,g.season)
+        tree = flora.tree(name,n%6,frame if job.name in ('search','pick') else 0,g.season)
     side = 1 if g.world_position(*g.tree_root(x,y))[0]>=g.world_position()[0] else -1
     s = pg.Surface((117,105),pg.SRCALPHA)
     root = V(58,76)
-    if job.name=="search":
+    if job.name in ('search','pick'):
         items = ecology.stock(g,job.target)
+        if job.name=='pick':
+            items = ecology.pick_order(items)
         u = timing.tree_progress(job)
-        drops = items[:1+job.grade]
+        drops = items[:shake.quantity(job)]
         tree = laden(tree,items if u<.317 else items[len(drops):])
-        rustle(s,tree,root,name,u,side,job.variant,g.season,drops)
+        tree = botany.portrait(tree,botany.stage(g,job.target))
+        rustle(s,tree,root,name,u,side,job.variant,g.season,drops,job,len(items))
         return s,root
     if obj in TIMBER:
         tree = laden(tree,ecology.stock(g,job.target))
+    tree = botany.portrait(tree,job.variant if job.name=='chop' else botany.stage(g,job.target))
     when = timing.chop_time(job)
     fall = when-timing.BREAK
     ground = when-timing.LAND

@@ -153,8 +153,11 @@ def import_save(source, destination):
     seed_finds(game)
     from .critters import populate
     populate(game)
-    from . import garden
+    from . import garden,botany
     garden.seed(game)
+    botany.seed(game)
+    from . import rescue
+    rescue.restore(game,{})
     game.clear_old_firepit()
     game.notify("旧版地图、人物、背包、建筑和补给已导入独立旅程。")
     game.changed += 1

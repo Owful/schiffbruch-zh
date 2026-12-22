@@ -96,8 +96,9 @@ def halo(stage,pulse,weather):
     return pg.transform.scale_by(glow(stage,pulse),exposure(weather))
 
 
-def fire(t,clock,weather,job=None):
-    stage = min(5,max(1,math.ceil(t.fuel/160))) if t.obj==35 else 0
+def fire(t,clock,weather,job=None,signal=False):
+    from . import fuel
+    stage = fuel.stage(t) if t.obj==35 else 0
     tick = int(clock*15+t.fire_id*7)%24
     boost = 0
     if job:
@@ -106,4 +107,22 @@ def fire(t,clock,weather,job=None):
             stage = min(5,1+int((u-.48)*11))
         elif job.name=="feed" and stage:
             boost = max(0,round(3*math.sin(math.pi*min(1.,max(0.,u-.49)/.51))))
-    return frame(stage,tick,weather,boost),halo(stage,tick//4,weather) if stage else None
+    art = frame(stage,tick,weather,boost)
+    if stage:
+        smoke = fuel.profile(t.blend).smoke
+        layer = pg.Surface(art.get_size(),pg.SRCALPHA)
+        layer.blit(art,(0,0))
+        haze = pg.Surface(art.get_size(),pg.SRCALPHA)
+        for i in range(1+round(smoke*4)):
+            u = (clock*.54+i*.39)%1
+            x = 22+round(math.sin(clock*1.9+i)*2+(4+weather*6)*u)
+            y = 23-round(20*u)
+            pg.draw.circle(haze,(205,193,168,round(73*smoke*(1-u))),(x,y),round(1+u*4))
+        if signal:
+            for i in range(10):
+                u = (i/10+clock*.42)%1
+                x = 22+round(2*math.sin(clock*3-u*8)+(8+weather*3)*u)
+                pg.draw.circle(haze,(250,245,219,round(196*(1-u*u))),(x,round(24-25*u)),round(2+u*5))
+        layer.blit(haze,(0,0))
+        art = layer
+    return art,halo(stage,tick//4,weather) if stage else None

@@ -32,7 +32,29 @@ def at_water(art):
     return g
 
 
+def reel(g):
+    from stillshore import fishing, handfish
+    j = g.job
+    while g.job is j and handfish.active(j) and handfish.mode(j)!='done':
+        j.duel['aim'] = handfish.path(j)
+        g.update(.04)
+        if handfish.mode(j)=='gold':
+            rhythm.tap(g)
+    while g.job is j and fishing.state(j)!='done':
+        g.pulling = fishing.state(j)=='pull'
+        g.update(.04)
+    g.pulling = False
+    assert j.grade==2
+
+
 def hit(g):
+    if g.job.beats:
+        from stillshore import shake
+        for i in range(2):
+            g.job.elapsed = shake.peak(g.job,i)
+            assert rhythm.tap(g)
+        assert g.job.grade==2
+        return
     _,aim = rhythm.cursor(g)
     a,b = rhythm.WINDOWS[g.job.name]
     g.job.elapsed = (a+aim*(b-a))*g.job.duration
@@ -44,14 +66,18 @@ class Forest(unittest.TestCase):
     def test_expiry_empty_and_partial(self):
         g = island()
         p = g.position
+        g.flowers.discard(p)
         g.patches[p] = ecology.Patch((145,145),0,600,1)
         self.assertTrue(g.request("search"))
         finish(g)
         self.assertEqual((g.inventory[145],ecology.stock(g,p)),(1,(145,)))
-        self.assertFalse(g.request("search"))
+        self.assertEqual(ecology.wait(g,p),0)
+        self.assertTrue(g.request("search"))
+        g.update(.1)
+        g.cancel()
         g = copy_game(g)
-        self.assertFalse(g.request("search"))
-        g.minute += 96
+        self.assertEqual(ecology.stock(g,p),(145,))
+        self.assertEqual(ecology.wait(g,p),0)
         self.assertTrue(g.request("search"))
         finish(g)
         self.assertEqual(ecology.stock(g,p),())
@@ -88,7 +114,7 @@ class Forest(unittest.TestCase):
         self.assertEqual(ecology.stock(g,p),before[3:])
         for i in set(before[:3]):
             self.assertEqual(g.journal.loot[i],before[:3].count(i))
-        self.assertFalse(g.request("search"))
+        self.assertEqual(g.request('search'),bool(before[3:]))
 
     def test_seasonal_regrowth_and_collision(self):
         g = island()
@@ -185,7 +211,7 @@ class WaterAndLight(unittest.TestCase):
         g.inventory[C["ROHANGEL"]] = 1
         g.tile(31,30).art = LAKE
         self.assertTrue(g.request("fish"))
-        hit(g)
+        reel(g)
         finish(g)
         self.assertEqual(g.inventory[f.FISH],3)
         self.assertFalse(g.request("craft",product=f.GRILLED))
@@ -202,7 +228,7 @@ class WaterAndLight(unittest.TestCase):
         self.assertTrue(g.request("scoop"))
         advance(g,lambda:bool(g.job))
         p = g.job.target
-        hit(g)
+        reel(g)
         g = copy_game(g)
         finish(g)
         self.assertEqual(g.inventory[f.FISH],2)
@@ -301,10 +327,21 @@ class Controls(unittest.TestCase):
             click(rect.center)
             advance(g,lambda:bool(g.job))
             self.assertEqual((g.job.name,g.job.target),("scoop",p))
-            start,end = rhythm.WINDOWS["scoop"]
-            g.job.elapsed = (start+rhythm.cursor(g)[1]*(end-start))*g.job.duration
+            from stillshore import handfish, fieldwork
+            advance(g,lambda:handfish.mode(g.job)=='follow')
             draw()
-            click((665,574))
+            click((665,600))
+            self.assertEqual(handfish.mode(g.job),'miss')
+            self.assertFalse(g.pulling)
+            j = g.job
+            while handfish.mode(j) not in ('gold','done'):
+                x = 200+2*(fieldwork.BANK+fieldwork.REACH*handfish.path(j))
+                a.event(pg.event.Event(pg.MOUSEMOTION,pos=(round(x),527),rel=(1,0)))
+                g.update(.04)
+            self.assertEqual(handfish.mode(j),'gold')
+            draw()
+            click((round(x),527))
+            self.assertEqual(j.grade,2)
             finish(g)
             self.assertEqual(g.inventory[f.FISH],2)
             a.shortcut(pg.K_e)

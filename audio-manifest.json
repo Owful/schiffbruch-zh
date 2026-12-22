@@ -1202,6 +1202,331 @@
       "rms_dbfs": -23.74,
       "sha256": "91f74e77c5abd22e2ca78776c256accca4d5427c772bf4b0842bb1df18408fa0",
       "license": "CC0-1.0"
+    },
+    {
+      "file": "prize.ogg",
+      "purpose": "Pearl and treasure",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 2.1,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -16.92,
+      "sha256": "e9f00ce163caa9f04cafc4b3f5884617e868ebd5cbbd4dcebebfe8c5a5a9c822",
+      "license": "Project license"
+    },
+    {
+      "file": "field_craft_231.wav",
+      "purpose": "field_craft_231",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -19.96,
+      "sha256": "ace11c19e0f7195bd3cd258be7f3a978de4d99303b1a6eedbf65f8ae1c0b3644",
+      "license": "Project license"
+    },
+    {
+      "file": "field_craft_232.wav",
+      "purpose": "field_craft_232",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -19.84,
+      "sha256": "a78e49e855f1482eb75eaf7fab62a75122bb56cd26c3ad1d9d2e6697305549fb",
+      "license": "Project license"
+    },
+    {
+      "file": "simmer.ogg",
+      "purpose": "simmer",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.57,
+      "sha256": "9b1880ed83970568dbd13a4e568a39dcbf39f4c7bc3038732e6f0312425f807f",
+      "license": "Project license"
+    },
+    {
+      "file": "salvage.ogg",
+      "purpose": "salvage",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.16,
+      "sha256": "3d97a61ae5d3b726d0ef2562ea5ca3aeb2d36cb75b3280dac5fca522f8b26a31",
+      "license": "Project license"
+    },
+    {
+      "file": "rustle.ogg",
+      "purpose": "rustle",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 11.0,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -11.52,
+      "sha256": "84afaaa85988905530a35fe5152ce46ad293257c72a409afa616df999aded910",
+      "license": "Project license"
+    },
+    {
+      "file": "breeze.ogg",
+      "purpose": "breeze",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 11.0,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -11.46,
+      "sha256": "5bb340daf0d42f8bb765063fac7af5127823b35fa88633a9947c236d7ed611e6",
+      "license": "Project license"
+    },
+    {
+      "file": "sandstep.ogg",
+      "purpose": "sandstep",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 0.31,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -14.76,
+      "sha256": "ee2246aa97ce4bb93e22f93d6ad2c52c435651fd778fb99c526198f1058288b1",
+      "license": "Project license"
+    },
+    {
+      "file": "leafstep.ogg",
+      "purpose": "leafstep",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 0.31,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -15.28,
+      "sha256": "2351f06f2dbbf32f581ef737e3125baf03271273c730a2edebdb4d7d5e2b29e3",
+      "license": "Project license"
+    },
+    {
+      "file": "rockstep.ogg",
+      "purpose": "rockstep",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 0.31,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -13.77,
+      "sha256": "d32e6ba71822ff4fd9d278c960274577fd89c48a090e6a07bec118da6e03aa9c",
+      "license": "Project license"
+    },
+    {
+      "file": "splash.ogg",
+      "purpose": "splash",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.67,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -19.4,
+      "sha256": "516b2cd6655ec5af692af8bde8249342360e6e8e3440edef39623eccef1234e7",
+      "license": "Project license"
+    },
+    {
+      "file": "birdcall.ogg",
+      "purpose": "Grove call",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": false,
+      "seconds": 1.43,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -12.38,
+      "sha256": "6e1f1fba37a22ac0e069803e3e79780006c677980516b2dbbff27f18b982a738",
+      "license": "Project license"
+    },
+    {
+      "file": "score_dawn0.ogg",
+      "purpose": "Island score / dawn0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 49.231,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.58,
+      "sha256": "69966e3be7f7d7e219906d49ddd1cb83f10f28df96b727e52c047e229edacfa4",
+      "license": "Project license"
+    },
+    {
+      "file": "score_dawn1.ogg",
+      "purpose": "Island score / dawn1",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 46.829,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -16.99,
+      "sha256": "b967ac9be25a15982ec1049ca371d3983fcc36763b7f2d3dadfe90d55af4dff7",
+      "license": "Project license"
+    },
+    {
+      "file": "score_day0.ogg",
+      "purpose": "Island score / day0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 58.776,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.91,
+      "sha256": "9a5f21d3bb990909c1f7eb1799a2c829110282110f5220133fbda893a2f0d797",
+      "license": "Project license"
+    },
+    {
+      "file": "score_day1.ogg",
+      "purpose": "Island score / day1",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 54.857,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -18.38,
+      "sha256": "e5328e31324ed2bc46f147d97b88654ac8738d638086dc62660175358bb0bab2",
+      "license": "Project license"
+    },
+    {
+      "file": "score_day2.ogg",
+      "purpose": "Island score / day2",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 62.609,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.88,
+      "sha256": "07a7662016c9ce4d83b8b049a216749d80b1d104279dfec08d6d787c4745ecd2",
+      "license": "Project license"
+    },
+    {
+      "file": "score_dusk0.ogg",
+      "purpose": "Island score / dusk0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 51.892,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -18.28,
+      "sha256": "e567b676d63fd4d29c58df34d9d921aad406be400e616a565ff57597dddaa8a5",
+      "license": "Project license"
+    },
+    {
+      "file": "score_dusk1.ogg",
+      "purpose": "Island score / dusk1",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 49.87,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.16,
+      "sha256": "84834c3d850682587ad468833f69c7e471a5ff62f9ea7ebba34275afa541befa",
+      "license": "Project license"
+    },
+    {
+      "file": "score_night0.ogg",
+      "purpose": "Island score / night0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 58.182,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.46,
+      "sha256": "f48d9a9ad91544c87e46823f1160ce933171a4e5f4e74130d62939372c1819e0",
+      "license": "Project license"
+    },
+    {
+      "file": "score_night1.ogg",
+      "purpose": "Island score / night1",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 54.085,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.35,
+      "sha256": "cbe369cae0263a97c677c0e41d3c2497490ed0ff06272c40e7433bcfef1c3a3e",
+      "license": "Project license"
+    },
+    {
+      "file": "score_rain0.ogg",
+      "purpose": "Island score / rain0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 48.608,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -16.69,
+      "sha256": "ae53f3741b402b87187f64942c9069d1d9e86ad89ceccec3d67a87932b359cb3",
+      "license": "Project license"
+    },
+    {
+      "file": "score_rain1.ogg",
+      "purpose": "Island score / rain1",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 50.526,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -16.74,
+      "sha256": "c55d06577f09abff4fe40297713fbb9e9e94454e5ecbb85ab999d091d09b5238",
+      "license": "Project license"
+    },
+    {
+      "file": "score_storm0.ogg",
+      "purpose": "Island score / storm0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 44.651,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -16.71,
+      "sha256": "0714b92b5a5f3842d882ae6f62e1751b916c64b4a45278c354c26020aa97c9cd",
+      "license": "Project license"
+    },
+    {
+      "file": "score_snow0.ogg",
+      "purpose": "Island score / snow0",
+      "sources": [
+        "python/tools/island_score.py"
+      ],
+      "loop": true,
+      "seconds": 55.652,
+      "peak_dbfs": -2.27,
+      "rms_dbfs": -17.82,
+      "sha256": "ff00ec0c76cb22abcf6b5b6c210f212fae5316e17498cffcdf23ad9070210757",
+      "license": "Project license"
     }
   ],
   "inputs": [

@@ -22,7 +22,23 @@ def icon(item):
     def oval(x,y,w,h,c):
         pg.draw.ellipse(dst,c,(x,y,w,h))
     ink,cream,gold,wood = '#303e38','#fff1c2','#f4bc59','#a6683d'
-    if item in (f.FRUIT,f.COCONUT):
+    if item in (f.DRY,f.DEADWOOD,f.HARDWOOD):
+        width = 2 if item==f.DRY else 6
+        line((3,13),(14,4),ink,width+2)
+        line((3,13),(14,4),gold if item==f.HARDWOOD else "#ad8462",width)
+        line((4,12),(13,5),cream)
+        if item==f.DRY:
+            line((9,8),(7,3),wood,2)
+    elif item==f.PEARL:
+        oval(2,2,15,15,"#4e597b")
+        oval(3,2,13,13,"#adcddf")
+        oval(4,3,10,10,"#ffede7")
+        oval(5,4,5,4,"white")
+    elif item in (f.SALT,f.BRINE):
+        poly([(2,6),(17,6),(14,15),(6,15)],ink)
+        oval(2,3,15,7,"#b4dace")
+        oval(4,4,11,5,"#278caf" if item==f.BRINE else "white")
+    elif item in (f.FRUIT,f.COCONUT):
         coconut = item==f.COCONUT
         oval(3,4,13,13,"#482f29")
         oval(4,4,11,11,"#ae6231" if coconut else "#d33d39")
@@ -38,10 +54,10 @@ def icon(item):
         line((5,16),(11,6),wood,3)
         poly([(7,8),(9,3),(11,1),(14,4),(15,9),(11,11)],'#ed662b')
         oval(9,5,5,5,'#ffdf62')
-    elif item in (f.FISH,f.GRILLED):
+    elif item in (f.FISH,f.GRILLED,f.CURED,f.SILVER):
         poly([(1,5),(6,8),(1,13)],"#66cbbd")
         oval(4,3,14,11,ink)
-        oval(5,4,12,9,'#cd763a' if item==f.GRILLED else '#419fba')
+        oval(5,4,12,9,'#cd763a' if item in (f.GRILLED,f.CURED) else '#b2c3ff' if item==f.SILVER else '#419fba')
         oval(6,8,11,4,'#ffc66b' if item==f.GRILLED else '#c3f3da')
         oval(13,5,3,3,ink)
         dst.set_at((13,5),cream)
@@ -206,6 +222,25 @@ def crickets():
                     phase = math.tau*t*(pitch-42*i/length)
                     samples[offset+i] += round((5700-2700*caller)*envelope*math.sin(phase))
     buf = BytesIO()
+    with wave.open(buf,"wb") as w:
+        w.setparams((1,2,rate,0,"NONE","NONE"))
+        w.writeframes(samples.tobytes())
+    buf.seek(0)
+    return buf
+
+
+def lantern(long):
+    """A pair of distant whistle notes, with breath at both ends."""
+    buf = BytesIO()
+    rate = 22050
+    samples = array("h")
+    length,pitch = (.77,392) if long else (.26,587.33)
+    for i in range(int(rate*(length+.16))):
+        t = i/rate
+        phase = math.tau*pitch*t+.06*math.sin(math.tau*4*t)
+        fade = min(1,t/.035)*min(1,max(0,(length+.16-t)/.22))**2
+        tone = math.sin(phase)+.16*math.sin(2*phase)+.06*math.sin(3.01*phase)
+        samples.append(round(6700*fade*tone))
     with wave.open(buf,"wb") as w:
         w.setparams((1,2,rate,0,"NONE","NONE"))
         w.writeframes(samples.tobytes())

@@ -1,11 +1,12 @@
 """Exercise a fresh journey through normal commands, including resource gathering."""
 from collections import deque
+import math
 import json
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from stillshore.model import Game, C, MATERIALS
-from stillshore import beacon, ecology, rhythm, seasons
+from stillshore import shake, beacon, ecology, rhythm, seasons, rescue
 
 game=Game(42)
 game.finish_intro()
@@ -22,7 +23,10 @@ def tick_until_idle(limit=10000):
             continue
         if not(game.route or game.job or game.queued) and game.state=='play' and game.minute<seasons.BEDTIME:
             return
-        if rhythm.active(game) and not game.job.attempted:
+        if game.job and game.job.beats:
+            if abs(game.job.elapsed-shake.peak(game.job,shake.nearest(game.job)))<.06:
+                rhythm.tap(game)
+        elif rhythm.active(game) and not game.job.attempted:
             u,aim=rhythm.cursor(game)
             if abs(u-aim)<.045:rhythm.tap(game)
         game.update(.1)
@@ -65,7 +69,7 @@ def nearest(predicate, adjacent=False):
     raise AssertionError('No reachable target')
 
 # Walk between actual patches and use timing input on trees. Never grant supplies.
-need={143:10,145:15,147:3,149:5}
+need={143:15,145:15,147:5,149:6}
 for _ in range(110):
     wanted={i for i,n in need.items() if game.inventory.get(i,0)<n}
     if not wanted:break
@@ -91,10 +95,9 @@ if "--beacon" in sys.argv:
         walk(box,True)
         action('open',box)
     assert len(game.lamp_parts)==len(beacon.PARTS)
-    action('beacon',box)
-    assert game.lamp_site==box
+    # Carry the four pieces until the two bearings meet.
 # Harvest actual trees for the canoe and fire.
-for _ in range(3):
+for _ in range(6):
     tree=nearest(lambda t:25<=t.obj<=28,True)
     walk(tree,True);action('chop',tree)
 # Build a canoe and salvage the telescope from the starting wreck.
@@ -107,18 +110,61 @@ action('build',coast,40);action('board',coast)
 wreck=next((x,y) for x in range(60) for y in range(60) if game.tile(x,y).obj==36)
 walk(wreck,True);action('search',wreck)
 assert game.own(C['ROHFERNROHR'])
+if not rescue.has_chart(game):
+    other=next((x,y) for x in range(60) for y in range(60) if game.tile(x,y).obj==37)
+    walk(other,True)
+    action('salvage',other)
 walk(coast,True);action('land',coast)
-# Establish SOS and a live campfire, then sustain the signal until rescue.
-for product in (42,46):
-    ground=nearest(lambda t:t.art!=1 and t.obj==-1 and t.kind==0)
-    walk(ground)
-    if game.find_at(ground):action('gather',ground)
-    action('build',ground,product)
-    if product==46: action('light',ground)
+# Read the sailing route on the ridge, then lay out a pair of leading lights.
+for _ in range(2):
+    peak=rescue.destination(game)
+    walk(peak)
+    action('watch')
+assert game.surveyed and game.bay
+if "--beacon" in sys.argv:
+    beach=next(p for p in sorted(rescue.ground(game),key=lambda p:math.dist(game.bay,p))
+               if game.tile(*p).art==2 and game.tile(*p).obj==-1 and p not in game.finds
+               and rescue.in_bay(game,p) and any(game.tile(*q).art==1 for q in game.neighbors(*p)))
+    walk(beach)
+    action("beacon",beach)
+    assert game.lamp_site==beach
+sos=nearest(lambda t:t.art in (0,2,4) and t.obj==-1 and t.kind==0 and t.cache<0
+            and (not game.lamp_site or t is not game.tile(*game.lamp_site)))
+walk(sos)
+if game.find_at(sos):action('gather',sos)
+action('build',sos,42)
+points = [game.lamp_site] if game.lamp_site else []
+while len(points)<2:
+    candidates = [(x,y) for x,c in enumerate(game.tiles) for y,t in enumerate(c)
+                  if t.art==2 and t.obj==-1 and t.kind==0 and t.cache<0 and (x,y) not in game.finds
+                  and (x,y)!=game.bay and (x,y)!=game.lamp_site
+                  and (rescue.front(game,(x,y)) if not points else rescue.relay(game,[*points,(x,y)]))]
+    p = next(p for p in sorted(candidates,key=lambda p:abs(game.x-p[0])+abs(game.y-p[1]))
+             if path_to(p) is not None)
+    walk(p)
+    action('build',p,46)
+    action('light',p)
+    points.append(p)
+assert rescue.relay(game,rescue.lights(game)[1])
+walk(game.bay)
+smoked=False
+exchanges=0
 # Regularly eat, drink and maintain health through explicit commands while waiting.
 for _ in range(10000):
     if game.state.startswith('rescue') or game.state=='credits':break
     if game.state=='night':game.morning()
+    if game.state=='play' and game.signal>=85*3600 and not rescue.smoke_ready(game):
+        walk(points[0],True)
+        assert game.request("feed",points[0],mix={147:1}), (game.notice,game.inventory)
+        tick_until_idle()
+        assert game.smoke
+        smoked=True
+        log.append("feed")
+    if game.state=='play' and game.signal>=rescue.HAIL:
+        walk(game.bay)
+        assert not rescue.missing(game), (game.position,game.notice,rescue.missing(game))
+        assert rescue.reply(game,rescue.code(game))
+        exchanges+=1
     if game.state=='play' and game.water<40:
         stream=nearest(game.freshwater,True);walk(stream,True);action('drink',stream)
     if game.state=='play' and game.food<40:
@@ -128,7 +174,8 @@ assert game.state.startswith('rescue')
 for _ in range(15000):
     game.update(.1)
     if game.state=='credits':break
-assert game.state=='credits'
-result={'seed':42,'completed':True,'day':game.day,'actions':len(log),'telescope_salvaged':True,'materials_gathered_by_search':True,'trees_harvested':3,'health':game.health}
+assert game.state=='credits' and exchanges==2
+result={'seed':42,'completed':True,'day':game.day,'actions':len(log),'telescope_salvaged':True,'materials_gathered_by_search':True,'trees_harvested':6,'surveyed':game.surveyed,'lights':len(points),'signal':game.signal/3600,'health':game.health}
 result["beacon_lit"] = game.lamp_site is not None
+result.update(replies=exchanges,smoked=smoked,bay=game.bay,observations=log.count("watch"))
 print(json.dumps(result,ensure_ascii=False))

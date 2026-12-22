@@ -416,7 +416,7 @@ def travel(direction,clock,*,moving=False,quiet=False,boat=False,climb=False):
     return oriented(s,direction in (50,54,56))
 
 
-def swimming(clock,left,depth=None,reach=0.):
+def swimming(clock,left,depth=None,reach=0.,scoop=None):
     s = blank()
     u = (clock-5)/3
     rise = ease(u,.59,.99) if depth is None else 1-depth
@@ -426,6 +426,24 @@ def swimming(clock,left,depth=None,reach=0.):
     pose.hand += V(5*stroke,-5+2*stroke)*(1-rise)+V(6,6)*reach
     pose.other += V(9,5)*reach
     pose.other += V(-4*stroke,-5-2*stroke)*(1-rise)
+    lift = 0.
+    if scoop:
+        # Stay level with the fish. Cup both palms at the surface, then lift
+        # the catch before the ordinary swimming stroke resumes.
+        from . import fishing, handfish
+        start,span,tail = fishing.phases(scoop)
+        finish = (scoop.elapsed-start-span)/tail
+        ready = pulse(scoop.elapsed,0,start,scoop.duration-.26,scoop.duration)
+        close = ease(finish,0,.23)
+        lift = pulse(finish,.1,.49,.64,.94) if scoop.grade else 0.
+        spread = (1-close)*(3.6-2*scoop.duel["grip"])
+        centre = O+V(9-2*lift,-submerge-.8-5.5*lift)
+        if handfish.active(scoop):
+            centre.x += 11*(scoop.duel["palm"]-.5)*(1-close)
+            centre.y += .42*math.sin(4*scoop.elapsed)*(1-close)
+        pose.hand = pose.hand.lerp(centre+V(-spread-1,0),ready)
+        pose.other = pose.other.lerp(centre+V(spread+2,-1),ready)
+        pose.tilt = 1
     pose.draw(s)
     result = blank()
     stamp(result,s,(0,submerge))
@@ -435,4 +453,15 @@ def swimming(clock,left,depth=None,reach=0.):
             x = n*(5+round(stroke*n*2))
             line(result,"#c4f6ee",O+V(x-3,0),O+V(x+3,0))
             line(result,"#69bfd2",O+V(x-1,1),O+V(x+4,1))
+    if lift:
+        fish = centre+V(0,submerge-1)
+        wiggle = math.sin(32*scoop.elapsed)
+        tail = fish+V(5,wiggle)
+        line(result,"#e69551",tail-V(1,0),tail+V(1,-2),2)
+        line(result,"#205352",fish-V(3,0),fish+V(3,0),4)
+        line(result,"#97ecd2",fish-V(3,.5),fish+V(2,.5),2)
+        dot(result,INK,fish-V(2,1))
+        line(result,"#ffc97e",fish+V(-2,2),fish+V(1,2),2)
+        for i in (-1,1):
+            dot(result,"#b6f4ed",fish+V(i*3,2+4*((scoop.elapsed*4+i*.29)%1)))
     return oriented(result,left)

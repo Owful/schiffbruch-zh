@@ -3,11 +3,11 @@ from dataclasses import dataclass, asdict
 from functools import lru_cache
 from random import Random
 import math
-from . import forage as f, seasons
+from . import forage as f, seasons, botany
 
 BRANCH,STONE,LEAF,VINE = 143,145,147,149
 TREES = (25,26,27,28,34)
-LOOT = {BRANCH,STONE,LEAF,VINE,f.DRIFT,f.SHELL,f.FLINT,f.REED,f.CAP,f.RESIN,f.FRUIT,f.COCONUT}
+LOOT = {f.DRY,f.DEADWOOD,f.HERB,BRANCH,STONE,LEAF,VINE,f.DRIFT,f.SHELL,f.FLINT,f.REED,f.CAP,f.RESIN,f.FRUIT,f.COCONUT}
 # One minute here is a game minute. Sleeping also counts towards recovery.
 def now(g):
     return (g.day-1)*1440+g.minute
@@ -38,6 +38,8 @@ def context(g,p):
     t = g.tile(*p)
     if t.obj in TREES:
         return species(g,p)
+    if t.obj in (36,37):
+        return '船舱'
     if t.art==1:
         return "海面"
     if t.obj!=-1 and not 1<=t.obj<=24 or p==g.lamp_site or p in g.roots:
@@ -56,6 +58,8 @@ def context(g,p):
 def initial(seed,p,kind,cycle):
     # A draw from the simulation RNG must never depend on the camera.
     r = Random(seed*7727 + p[0]*193 + p[1]*569 + cycle*17917)
+    if kind=='船舱':
+        return (f.DRIFT,r.choice((VINE,BRANCH,LEAF)))
     if kind=="空":
         return ()
     if kind=="海面":
@@ -103,14 +107,15 @@ def initial(seed,p,kind,cycle):
 
 def stock(g,p):
     patch = g.patches.get(p)
-    if patch and now(g)<patch.refill:
+    if patch and (patch.items or now(g)<patch.refill):
         return patch.items
-    return initial(g.seed,p,context(g,p),patch.cycle if patch else 0)
+    cycle = patch.cycle if patch else 0
+    return botany.stock(g,p,initial(g.seed,p,context(g,p),cycle),cycle)
 
 
 def wait(g,p):
     patch = g.patches.get(p)
-    return max(0,math.ceil(patch.ready-now(g))) if patch else 0
+    return max(0,math.ceil(patch.ready-now(g))) if patch and not patch.items else 0
 
 
 def wait_label(g,p):
@@ -122,6 +127,11 @@ def wait_label(g,p):
     return ""
 
 
+def pick_order(items):
+    # Pull the ripe fruit first. Whatever is left is the very same search stock.
+    return tuple(sorted(items,key=lambda i:i not in (f.COCONUT,f.FRUIT,f.RESIN)))
+
+
 def harvest(g,job):
     from .model import NAMES
     p = job.target
@@ -130,12 +140,14 @@ def harvest(g,job):
     old = g.patches.get(p)
     items = stock(g,p)
     tree = g.tile(*p).obj in TREES
-    count = min(len(items),1+job.grade if tree else 1)
+    from . import shake
+    count = min(len(items),shake.quantity(job) if tree else 1)
+    if job.name=="pick" and tree:
+        items = pick_order(items)
     rewards = items[:count]
     remaining = items[count:]
-    interval = g.rng.randint(45,95) if remaining else g.rng.randint(165,300)
-    refill = seasons.BEDTIME+1-g.minute+interval if remaining else interval
-    g.patches[p] = Patch(remaining,now(g)+interval,now(g)+refill,old.cycle+1 if old else 1)
+    deadline = 0. if remaining else now(g)+g.rng.randint(165,300)
+    g.patches[p] = Patch(remaining,deadline,deadline,old.cycle+1 if old else 1)
     if not rewards:
         g.notify("这次没找到可用的东西。"+wait_label(g,p)+"再搜。")
         return
@@ -143,21 +155,23 @@ def harvest(g,job):
         g.gain(item,1)
     prefix = "树下找到 " if tree else "找到 "
     if tree and job.grade:
-        prefix = ("时机刚好 · " if job.grade==2 else "摇得不错 · ")+prefix
+        prefix = ("枝头都抖空了 · " if not remaining and job.grade==2 else "顺着树势 · ")+prefix
     receipt = "、".join(f"{NAMES[i]} ×{rewards.count(i)}" for i in dict.fromkeys(rewards))
-    g.notify(prefix+receipt+("  ·  这里暂时搜空了" if not remaining else ""))
+    g.notify(prefix+receipt+("  ·  这里暂时搜空了" if not remaining else f" · 还剩 {len(remaining)} 件"))
     g.journal.mark("search")
     if any(i in rewards for i in (f.FRUIT,f.COCONUT)):
         g.journal.mark("orchard")
 
 
 def cut(g,p,obj):
+    g.plants.pop(p,None)
     g.roots[p] = Root(obj,species(g,p))
     g.patches.pop(p,None)
     g.cultivars.pop(p,None)
 
 
 def advance(g,dt):
+    botany.advance(g,dt)
     if g.patches:
         for p,patch in tuple(g.patches.items()):
             if now(g)>=patch.refill and patch.ready:
@@ -182,6 +196,7 @@ def advance(g,dt):
             continue
         t.obj = root.obj
         g.cultivars[p] = root.name
+        botany.start(g,p,.32)
         del g.roots[p]
         g.patches.pop(p,None)
         g.changed += 1
@@ -214,6 +229,8 @@ def restore(g,data):
                 or type(patch.cycle)!=int or not 0<patch.cycle<10**9
                 or not 0<=patch.ready<=patch.refill<=now(g)+1100):
             raise ValueError("搜索记录错误")
+        if patch.items:
+            patch.ready = patch.refill = 0.
         patch.items = tuple(patch.items)
         g.patches[p] = patch
     for p,v in rows(data,"roots"):

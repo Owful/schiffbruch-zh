@@ -8,6 +8,8 @@ class Plant:
     name: str
     kind: int
     progress: float = 0.
+    age: float = .45
+    stock: list | None = None
 
 
 FLOWER = -1
@@ -113,7 +115,13 @@ def finish(g,job):
         g.notify(why)
         return
     if digging:
+        from . import botany
         g.plant = source(g,p)
+        g.plant.age = botany.age_at(g,p)
+        g.plants.pop(p,None)
+        patch = g.patches.pop(p,None)
+        if patch:
+            g.plant.stock = [list(patch.items),patch.ready,patch.refill,patch.cycle]
         if g.plant.kind==29:
             t.obj,t.crop,t.phase,t.offset = -1,0.,0,None
         g.roots.pop(p,None)
@@ -136,6 +144,12 @@ def finish(g,job):
         g.flowers.add(p)
     else:
         g.finds[p] = plant.kind
+    from . import botany
+    botany.start(g,p,plant.age)
+    g.patches.pop(p,None)
+    if plant.stock:
+        items,ready,refill,cycle = plant.stock
+        g.patches[p] = ecology.Patch(tuple(items),ready,refill,cycle)
     g.journal.mark("plant")
     g.notify(f"{plant.name}移栽成活了，原来的生长进度已保留。")
 
@@ -156,6 +170,10 @@ def restore(g,data):
             valid = v.name in {"大榕树","野果树"}.union(*SPECIES) and 0<=v.progress<=1
         else:
             valid = v.kind in NAMES and v.name==NAMES[v.kind] and 0<=v.progress<=120
-        if not valid or type(v.kind)!=int:
+        if v.stock:
+            items,ready,refill,cycle = v.stock
+            if len(items)>5 or any(i not in ecology.LOOT for i in items) or not 0<=ready<=refill or type(cycle)!=int:
+                raise ValueError("移栽物资错误")
+        if not valid or type(v.kind)!=int or not 0<=v.age<1:
             raise ValueError("移植记录无效")
         g.plant = v

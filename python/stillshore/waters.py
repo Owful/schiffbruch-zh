@@ -1,10 +1,12 @@
 """Inland flood line, wading, swimming and fishing with both hands."""
 from collections import deque
 import math
-from . import ecology, seasons
+from . import ecology, seasons, handfish
 
 SEA, LAKE = 1, 5
 MIN_POOL = 10
+TREAD = .72  # treading water at the fishing spot costs less than swimming
+RETURN_DELAY = 10  # four seconds of active play
 RATE = {SEA:4.2, LAKE:1.2}
 
 
@@ -73,22 +75,22 @@ def bank(g,p):
     return t.seen and t.art in (0,2,4) and t.cache<0 and t.obj not in FIREPITS
 
 
-def shore(g,origin,destination=None):
+def shore(g,origin,destination=None,*,with_distance=False):
     """Find connected water and a real, explored bank. No jumping over peninsulas."""
     art = g.tile(*origin).art
-    todo = deque([origin])
+    todo = deque([(origin,0)])
     seen = {origin}
     while todo:
-        p = todo.popleft()
+        p,steps = todo.popleft()
         for n in g.neighbors(*p):
             if n in seen:
                 continue
             seen.add(n)
             t = g.tile(*n)
             if t.art==art and open_water(t):
-                todo.append(n)
+                todo.append((n,steps+1))
             elif bank(g,n) and (destination is None or n==destination):
-                yield n,p
+                yield (n,p,steps) if with_distance else (n,p)
 
 
 def enter(g,p):
@@ -164,7 +166,8 @@ def advance(g,dt):
         g.stamina = min(100.,g.stamina+5*dt)
         return
     rate = RATE[g.swimming]
-    g.stamina = max(0.,g.stamina-dt*rate)
+    effort = TREAD if handfish.active(g.job) else 1.
+    g.stamina = max(0.,g.stamina-dt*rate*effort)
     if g.returning or g.job and g.job.name=="ashore":
         return
     if g.job and g.job.name=="scoop":
@@ -179,6 +182,11 @@ def advance(g,dt):
         if g.stamina>g._reserve:
             return
     home(g,forced=True)
+
+
+def busy(g):
+    j = g.job or g.queued
+    return bool(j and j.name=="scoop")
 
 
 def fish(g):
@@ -200,17 +208,26 @@ def fish(g):
 
 def scoop(g,target):
     from .model import Job
+    if busy(g):
+        return False
     options = fish(g)
     if not options or target and target not in options:
         g.notify("附近没看到鱼影，游近一点再试。")
         return False
     p = target or options[0]
     route = g.path(p,known_only=True)
-    if g.stamina<12+RATE[g.swimming]*(len(route)+4):
+    from . import rhythm, fishing
+    job = Job("scoop",p,3.25)
+    job.level = rhythm.difficulty(g,job)
+    fishing.setup(g,job)
+    # Reserve the whole encounter and an actual route back to dry ground.
+    pair = next(shore(g,p,with_distance=True),None)
+    if pair is None or g.stamina<10+RATE[g.swimming]*(1.25*(len(route)+pair[2])+job.duration*TREAD+2):
         g.notify("体力不足，先上岸休息。")
         return False
     g.cancel()
-    g._begin_task(Job("scoop",p,3.25),route)
+    g.search_count += 1
+    g._begin_task(job,route)
     return True
 
 
@@ -250,6 +267,14 @@ def draw_fish(a):
     g = a.game
     a.fish_hits = []
     z = a.zoom
+    for p,deadline in g.fish_gone.items():
+        left = (deadline-ecology.now(g))/2.5
+        if 0<left<=4 and math.dist(p,g.position)<3.4 and g.walkable(*p):
+            wx,wy = g.world_position(*p)
+            for k in range(4):
+                t = (4-left+k*.29)%1
+                x,y = a.to_screen(wx+10+3*math.sin(k*2+t*3),wy+3-8*t)
+                pg.draw.line(a.screen,"#9ce4da",(x,y),(x+z*(1-t),y),max(1,round(z*.7)))
     for p in fish(g):
         x,y = p
         j = g.job
@@ -258,11 +283,50 @@ def draw_fish(a):
         side = 1 if math.cos(clock)>0 else -1
         ox = 9*math.sin(clock)
         oy = 3*math.sin(clock*2)
+        # The shadow swims back up around the very same rock.
+        since = (ecology.now(g)-g.fish_gone.get(p,-100))/2.5
+        if 0<=since<1.15:
+            from .actor import ease
+            blend = ease(since,0,1.15)
+            ox += (14-ox)*(1-blend)
+            oy += (4-oy)*(1-blend)
+            if blend<.72:
+                side = -1
+            for k in range(3):
+                tx,ty = a.to_screen(wx+ox+3*k,wy+oy-(since*8+2*k)%9)
+                pg.draw.line(a.screen,"#98dfdc",(tx,ty),(tx+z,ty))
         if j and j.name=="scoop" and j.target==p:
             u = j.elapsed/j.duration
-            if u>.79 and j.grade:
-                continue
-            ox,oy,side = 6+math.sin(clock)*2,-2,1
+            if j.duel:
+                from . import fishing
+                from .actor import ease
+                start,span,tail = fishing.phases(j)
+                finish = (j.elapsed-start-span)/tail
+                if j.grade and finish>.1:
+                    continue
+                if handfish.active(j):
+                    along = handfish.path(j)
+                    side = 1 if along>handfish.path(j,j.elapsed-.055) else -1
+                    aim = 6+9*(along-.5)
+                else:
+                    rush = fishing.state(j) in ('warn','run') or (finish>0 and not j.grade)
+                    side = 1 if rush else -1
+                    aim = 11-6*j.duel['progress']+math.sin(clock*(9 if rush else 3))*2
+                ox += (aim-ox)*ease(j.elapsed,0,start)
+                oy += (-2-oy)*ease(j.elapsed,0,start)
+                if finish>0:
+                    if j.grade:
+                        ox += (5.6-ox)*ease(finish,0,.1)
+                    else:
+                        side = 1
+                        ox += 11*ease(finish,0,.78)
+                        oy += 3*math.sin(9*finish)
+                        if finish>.78:
+                            continue
+            else:
+                if u>.79 and j.grade:
+                    continue
+                ox,oy,side = 6+math.sin(clock)*2,-2,1
         sx,sy = a.to_screen(wx+ox,wy+oy)
         def pts(*offsets):
             return [(round(sx+dx*side*z),round(sy+dy*z)) for dx,dy in offsets]
@@ -274,4 +338,5 @@ def draw_fish(a):
         pg.draw.circle(a.screen,"#133c45",pts((3,0))[0],max(1,round(z*.6)))
         hit = pg.Rect(0,0,max(22,round(z*17)),max(15,round(z*12)))
         hit.center = round(sx),round(sy)
-        a.fish_hits.append((hit,p))
+        if not busy(g):
+            a.fish_hits.append((hit,p))

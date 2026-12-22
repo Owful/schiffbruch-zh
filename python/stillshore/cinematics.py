@@ -27,7 +27,11 @@ def intro_frame(game, elapsed=None):
     ship_grid = start[0] + (wreck[0] - start[0]) * alpha, start[1] + (wreck[1] - start[1]) * alpha
     shore = game.world_position(*landing)
     alpha = max(0, min(1, (t - 5) / 3))
-    return {"ship": ship if t < 5 else None,
+    # The camera follows the ship. Its course is the projected sea ray,
+    # including while stationary on the reef, not the camera's motion.
+    source, dest = (origin,end) if origin!=end else (end,shore)
+    heading = (-1 if dest[0]<source[0] else 1, -1 if dest[1]<source[1] else 1)
+    return {"ship": ship if t < 5 else None, "heading": heading,
             "pose": 100 if t < 3 else 101,
             "frame": int(t * 10) % 4 if t < 3 else min(5, int((t - 3) * 3)),
             "opacity": min(1, max(0, (5 - t) / .35)),
@@ -63,32 +67,40 @@ def advance_crossing(game, dt):
         game.reveal()
 
 
+def approaches(game,dock):
+    """Straight navigable lanes, shared by the lookout and the arriving ship."""
+    x,y = dock
+    for sea in game.neighbors(x,y):
+        dx,dy = sea[0]-x,sea[1]-y
+        rx,ry = sea
+        while 0<=rx<60 and 0<=ry<60:
+            t = game.tile(rx,ry)
+            if t.art!=1 or t.obj!=0:
+                break
+            rx,ry = rx+dx,ry+dy
+        else:
+            yield sea,(rx,ry)
+
+
 def start_rescue(game):
     from .model import project
+    from .rescue import in_bay
     if game.state != "play":
         return False
     if game.boating or game.swimming:
         game.notify("先靠岸，再向救援船发出信号。")
         return False
     if game.signal < 360000:
-        game.notify("需要篝火与求救标记，继续维持救援信号。")
+        game.notify("先按 R 查看航线和船灯信号。")
         return False
     choices = []
-    for x in range(1, 59):
-        for y in range(1, 59):
-            if not game.walkable(x, y) or game.tile(x, y).art == 1:
+    for x in range(1,59):
+        for y in range(1,59):
+            if not game.walkable(x,y):
                 continue
-            for sea in game.neighbors(x, y):
-                if game.tile(*sea).art != 1 or game.tile(*sea).obj != 0:
-                    continue
-                dx, dy = sea[0] - x, sea[1] - y
-                rx, ry = sea
-                while (0 <= rx < 60 and 0 <= ry < 60 and game.tile(rx, ry).art == 1
-                       and game.tile(rx, ry).obj == 0):
-                    rx, ry = rx + dx, ry + dy
-                if 0 <= rx < 60 and 0 <= ry < 60:
-                    continue
-                choices.append((abs(x - game.x) + abs(y - game.y), (x, y), sea, (rx, ry)))
+            for sea,outside in approaches(game,(x,y)):
+                priority = 0 if in_bay(game,(x,y)) else 120
+                choices.append((priority+abs(x-game.x)+abs(y-game.y),(x,y),sea,outside))
     for _, dock, sea, outside in sorted(choices):
         route = game.path(dock)
         if route is None:
@@ -129,8 +141,11 @@ def advance_rescue(game, dt):
     elif game.state == "rescue_board":
         position = list(project(game.x, game.y))
         if move_toward(position, scene["dock"], dt * 40):
+            scene["turn"] = 0.
             game.state = "rescue_depart"
         game.x, game.y = unproject(*position)
+    elif scene.get("turn",1.)<1:
+        scene["turn"] = min(1.,scene["turn"]+dt/1.45)
     elif move_toward(scene["ship"], scene["outer"], dt * 75):
         game.state = "credits"
         from .forage import CHIME

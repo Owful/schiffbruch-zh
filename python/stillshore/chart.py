@@ -1,7 +1,7 @@
 """The chart only marks places the player has discovered."""
 import pygame as pg
 
-from . import relief, forage
+from . import relief, forage, rescue
 from .model import C, LAKE
 from .terrain import DIRECTIONS, MOUTH, SPRING, flow
 
@@ -9,7 +9,7 @@ from .terrain import DIRECTIONS, MOUTH, SPRING, flow
 PINS = {
     "淡水": (102, 199, 224), "营地": (255, 204, 129), "独木舟": (184, 224, 202),
     "沉船": (202, 167, 137), "补给箱": (233, 147, 101), "求救标记": (230, 220, 175),
-    "路标": (255,156,167), "遗物": (199,164,250), "岸灯": (255,233,100),
+    "路标": (255,156,167), "遗物": (199,164,250), "岸灯": (255,233,100), "篝火": (255,128,73),
 }
 GOLD = (244, 207, 140)
 INK = (15, 33, 38)
@@ -24,7 +24,7 @@ def landmark(tile):
         return "营地"
     if tile.obj in (36, 37):
         return "沉船"
-    return {40: "独木舟", 42: "求救标记"}.get(tile.obj)
+    return {35: "篝火", 40: "独木舟", 42: "求救标记"}.get(tile.obj)
 
 
 def pin(game,x,y):
@@ -208,6 +208,30 @@ def draw(app, full=False):
             tx, ty = coordinate(*game.treasure, True)
             for d in (-1, 1):
                 pg.draw.line(app.screen, GOLD, (tx - 6, ty - 6 * d), (tx + 6, ty + 6 * d), 3)
+    mark = rescue.destination(game) if game.state=="play" else None
+    if mark:
+        mx,my = coordinate(*mark,full)
+        if full and game.bay:
+            rim = [coordinate(mark[0]+dx,mark[1]+dy,True)
+                   for dx,dy in ((5,0),(4,3),(3,4),(0,5),(-3,4),(-4,3),(-5,0),
+                                 (-4,-3),(-3,-4),(0,-5),(3,-4),(4,-3))]
+            pg.draw.lines(app.screen,(113,206,181),True,rim,2)
+        h = 21 if full else 9
+        pg.draw.line(app.screen,INK,(mx,my),(mx,my-h),3)
+        pg.draw.line(app.screen,GOLD,(mx,my),(mx,my-h))
+        flag = [(mx,my-h),(mx+int(.83*h),my-int(.79*h)),(mx,my-h//2)]
+        pg.draw.lines(app.screen,INK,True,flag,3)
+        pg.draw.polygon(app.screen,GOLD,flag)
+        if full:
+            caption = "接船湾" if game.bay else "第二处观测" if game.sighting else "第一处观测"
+            app.text(caption,46,272,19,GOLD)
+            app.text(rescue.course(game),46,302,15)
+            line = ("金旗周围 5 格内，\n离海不超过 2 格处点前灯。" if game.bay else
+                    f"寻找 {rescue.height(game)} 米以上的高地。\n按 R 举镜，金旗是建议位置。")
+            app.text(line,46,338,14,(172,200,187),208)
+            if game.sighting:
+                px,py = coordinate(*game.sighting,True)
+                pg.draw.polygon(app.screen,(135,219,195),[(px-6,py+4),(px,py-6),(px+6,py+4)])
     point = coordinate(x, y, full)
     pg.draw.circle(app.screen, INK, point, 8 if full else 4)
     pg.draw.circle(app.screen, GOLD, point, 5 if full else 3)

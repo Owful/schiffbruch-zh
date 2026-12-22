@@ -178,15 +178,15 @@ class JourneyUpdate(unittest.TestCase):
         g.tiles[29][30] = Tile(art=1, obj=0, seen=True)
         for _ in range(600):
             audio.update(g, 1 / 120, True)
-        self.assertEqual(pg.mixer.music.get_volume(), 0)
+        self.assertEqual(max(pg.mixer.Channel(i).get_volume() for i in (10,11)), 0)
         for _ in range(600):
             audio.update(g, 1 / 120, False)
-        self.assertGreater(pg.mixer.music.get_volume(), .14)
+        self.assertGreater(max(pg.mixer.Channel(i).get_volume() for i in (10,11)), .14)
         self.assertGreater(pg.mixer.Channel(0).get_volume(), .15)
         g.state = "night"
         for _ in range(600):
             audio.update(g, 1 / 120, False)
-        self.assertTrue(.03 < pg.mixer.music.get_volume() < .06)
+        self.assertTrue(.03 < max(pg.mixer.Channel(i).get_volume() for i in (10,11)) < .06)
 
     def test_menu_animation_keeps_world_and_random_state_intact(self):
         a, g = self.app, self.game

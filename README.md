@@ -1,12 +1,28 @@
 # Stillshore 余岸
 
-[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.19/Stillshore-0.2.0-python.19-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.19) · [33 秒实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.19/Stillshore-0.2.0-python.19-island.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
+[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.23) · [湖边实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-lake.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
 
 一场海难把你送上了荒岛。沿着溪水找一处落脚的地方，搭帐篷，生火，想办法让过路的船看见你。
 
 海滩上散落着四只系着布条的木箱。箱子里是岸灯的零件，还有守灯人写下的几页交班簿。
 
 ![Stillshore 余岸主菜单](docs/images/python-title.png)
+
+## 掌心的鱼
+
+水面冒起一串小泡，刚才从指缝里溜走的鱼又游回来了。
+
+下水后按 `F`，用鼠标或左右键跟着鱼游。等它稳稳落在双手之间，看到「合掌」再点一下。要是扑空了，还有时间追上去。同一个鱼点的鱼有自己的游法，多看两次就能摸清它在哪里掉头。
+
+![湖中捞鱼，鱼游到了掌心的金色刻度下](docs/images/python-lake.png)
+
+## 礁石之间
+
+从沉船里捞起望远镜，爬到山上看看。有几朵白浪，一直停在同一个地方。
+
+换个山头，就能看清礁石之间的水道。按 `M` 在海图上找到接船湾，按 `R` 翻看观测记录。等远处有船灯亮起来，记住它闪了几下、每一下有多长。
+
+![从山头观测两排暗礁之间的水道](docs/images/python-lookout.png)
 
 ## 雨落湖岸
 
@@ -18,9 +34,9 @@
 
 ## 开始旅程
 
-**v0.2.0-python.19** · Windows x64 · 简体中文 · 单人 · 预览版
+**v0.2.0-python.23** · Windows x64 · 简体中文 · 单人 · 预览版
 
-1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.19/Stillshore-0.2.0-python.19-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
+1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
 2. 选择「新的旅程」和上岸的季节。先找淡水，再去树下和海滩搜一搜。树枝和石头各一份就能做石斧。
 
 | 带上原来的进度 | 操作 |
@@ -35,7 +51,7 @@
 
 ![溪边拾取小铜铃，背后是从山坡流入湖泊的溪水](docs/images/python-creek.png)
 
-搜过的地方要等一阵才会有新东西。树上的藤蔓、枝头的果子和脚边的碎石，拿走多少，原地就少多少。
+树上的藤蔓、枝头的果子和脚边的碎石，拿走多少，原地就少多少。还有剩的，随时可以回来接着搜。搜空了，才需要等一阵。
 
 ## 常用操作
 
@@ -43,8 +59,12 @@
 | --- | --- |
 | 行走与互动 | `WASD` / 方向键或单击地面移动，`E` 与选中的目标互动 |
 | 拾取与捕捉 | 点击物品或按 `E` 拾取，按住 `Shift` 轻步，按 `F` 捕捉 |
-| 下水游泳 | 选中湖面或海面，点「下水游泳」。在水中按 `F` 捞鱼，按 `E` 上岸 |
-| 摇树、钓鱼、捞鱼 | 白线进入金色区域时按空格，或点画面下方的按钮 |
+| 切换目标 | 走近后看底栏，按 `Tab` 切换目标，鼠标移到灰色按钮上查看条件 |
+| 游泳与打捞 | 选中湖面或海面，点「下水游泳」。沉船旁按 `E` 打捞，其他地方按 `E` 返岸 |
+| 徒手捞鱼 | 水中按 `F`，用鼠标、`A` / `D` 或左右键跟鱼。跟稳后单击或按空格合掌 |
+| 钓鱼 | 按住空格收线，鱼掉头变黄时松开 |
+| 摇树 | 枝头进入亮框时轻点空格，左右交替共三次 |
+| 救援 | 按 `R` 查看航线、登高观测或向来船回信 |
 | 移栽 | 做好木铲，在「行动」里点「移栽选株」。移树要先砍树、收木料，再挖树根 |
 | 观察地势 | `H` 切换等高线，指向地块查看坡向 |
 | 探索地图 | `M` 或点击小地图，点已探索的地块查看，空格回到人物 |
