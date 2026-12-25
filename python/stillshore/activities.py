@@ -553,7 +553,7 @@ def tend(s,t,feed,dy):
             line(s,GOLD,tip,tip-V(0,2))
 
 
-def haul(s,t,delta):
+def haul(s,t,delta,loaded=True):
     # Cast a line from the seated pose, then pull the load over the gunwale.
     cast = pulse(t,.08,.33,.49,.75)
     tug = pulse(t,.38,.57,.74,.93)
@@ -566,7 +566,7 @@ def haul(s,t,delta):
         line(s,EDGE,p.hand,end,2)
         line(s,"#d7c48c",p.hand,end)
         ripple(s,end,(t-.32)/.31)
-        if .45<t<.85:
+        if loaded and .45<t<.85:
             stamp(s,cel("bbbbb","yoyoy","ooYoo","bbbbb"),end-V(2,3))
 
 
@@ -769,12 +769,14 @@ def frame(g,job):
     elif job.name in ("light","feed"):
         tend(s,t,job.name=="feed",target_offset(g,job).y)
     elif job.name in ("search","inspect") and g.tile(*job.target).obj in (36,37):
-        haul(s,t,target_offset(g,job))
+        i,u,n = timing.sweep(job,timing.sea_steps(g,job))
+        haul(s,u,target_offset(g,job)*(.72+.28*(i+1)/n),i==n-1)
     elif job.name in ("search","inspect","seawater"):
         kind = foley.surface(g,job.target)
         if kind=='water' and not g.boating and job.name!='seawater' and not (1<=g.tile(*job.target).obj<=24):
             kind = "grass"
-        search(s,t,kind,job.variant,g.boating)
+        i,u,_ = timing.sweep(job,timing.sea_steps(g,job))
+        search(s,u,kind,(job.variant+2*i)%4,g.boating)
     elif job.name=="fish":
         water = water_target(g,job)
         water.x = abs(water.x)/WIDTH

@@ -155,7 +155,12 @@ class FullGameTests(unittest.TestCase):
         game.minute = 899
         game.inventory = {143: 3, 145: 3}
         self.assertTrue(game.request("craft", product=C["ROHAXT"]))
-        for _ in range(65):
+        duration = game.job.duration
+        for _ in range(50):
+            game.update(.1)
+        self.assertFalse(game.own(C["ROHAXT"]))
+        self.assertEqual(game.state,"play")
+        for _ in range(math.ceil((duration-5+2)*10)):
             game.update(.1)
         self.assertTrue(game.own(C["ROHAXT"]))
         self.assertIn(game.state, ("night", "sleep_enter"))

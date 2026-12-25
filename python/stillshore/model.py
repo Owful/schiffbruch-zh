@@ -51,6 +51,20 @@ TILE_SHAPES = tuple(tuple((x, y - 16 * rise) for (x, y), rise in zip(FOOTPRINT, 
                     for heights in CORNER_RISE)
 
 
+def craft_seconds(product):
+    if product in (C["ROHHAMMER"],C["ROHSCHAUFEL"],C["ROHSTREICHHOLZ"]):
+        return 8.
+    if product in (forage.TORCH, forage.MARK, forage.KINDLING):
+        return 3.5
+    if product in forage.STACK:
+        return 2.25
+    if product==181:
+        return 3.5
+    if product==180:
+        return 5.
+    return 5.5 if product in forage.RECIPES else 6.5
+
+
 def variation(seed, x, y):
     z = seed ^ (x*501125321) ^ (y*1136930381)
     z = ((z ^ (z >> 16))*0x45d9f3b) & 0xffffffff
@@ -135,9 +149,11 @@ class Journal:
         elif "smoke" in self.events:
             lines.append("白烟飘过了礁石。今晚睡前，得留一把干叶子在手边。")
         elif "bay" in self.events:
-            lines.append("站在第二个山头，才看出两排白浪中间少了一截。我把那道缺口画了三遍。")
+            lines.append("绕了岛一圈，才看出两排白浪中间少了一截。我把那道缺口画了三遍。")
         elif "sighting" in self.events:
-            lines.append("从山上望下去，海面有条白线一直不动。船撞上的，大概就是它。")
+            lines.append({2:"换了一面山坡。望远镜里那排黑牙，退潮才肯露出来。",
+                          3:"本来只画了一排礁石。今天铅笔短了一截，海图上又多了一排。"
+                          }.get(len(game.observations),"从山上望下去，海面有条白线一直不动。船撞上的，大概就是它。"))
         if "handfish" in self.events:
             lines.append("一双手当渔网，十根手指头今天总算商量好了往哪边合。")
         elif "swim" in self.events:
@@ -238,11 +254,14 @@ class Game:
         self.start_season = seasons.SPRING
         self.stored_water = self.bandages = 0
         self.waterskin = self.boating = False
+        self.canoe_heading = 0
         self.plant = None
         self.swimming,self.stamina,self.returning = 0,100.,False
         self.fish_gone,self.lake_bed,self.flowers = {},set(),set()
         self.signal = 0.0
         self.surveyed = False
+        self.observations = []
+        self.rechart = False
         self.sighting = self.bay = self.smoke_source = None
         self.smoke = 0.
         self.pulling = False
@@ -626,6 +645,11 @@ class Game:
         self.cancel()
         self.route = route
 
+    def aim_canoe(self,dx,dy):
+        # Grid deltas into the island's ground plane, before vertical foreshortening.
+        if abs(dx)+abs(dy)>1e-8:
+            self.canoe_heading = round(math.degrees(math.atan2(dx+dy,dx-dy)))%360
+
     def keyboard(self, dx, dy, dt):
         if self.state != "play" or self.minute >= seasons.BEDTIME or self.returning or not (dx or dy):
             return False
@@ -651,6 +675,8 @@ class Game:
             if 0 <= nx < SIZE - .5 and 0 <= ny < SIZE - .5 and self.walkable(*cell):
                 if not (self.boating or self.swimming) and self.trunk_in_way(nx, ny):
                     continue
+                if self.boating:
+                    self.aim_canoe(ax,ay)
                 self.x, self.y = nx, ny
                 moved = True
                 break
@@ -672,6 +698,9 @@ class Game:
         if task.name in ("inspect","search") and t.obj in (36,37):
             if task.target not in self.neighbors(*self.position):
                 self.notify("再靠近一些才能打捞。")
+                return
+            if self.swimming and not waters.time_to_search(self,task.duration):
+                self.notify("体力不够打捞再游回去，休息后再来，或划独木舟靠近。")
                 return
         self.job = task
         if task.name=="catch":
@@ -731,7 +760,7 @@ class Game:
         if action=='search' and t.obj not in (36,37) and ecology.wait(self,target):
             self.notify("这里搜空了，" + ecology.wait_label(self,target) + "再看看。")
             return False
-        if action in ('open','beacon','search','fish','inspect','pick','sleep','warm','water','sow','repair','snuff') and any(
+        if action in ('open','beacon','watch','search','fish','inspect','pick','sleep','warm','water','sow','repair','snuff') and any(
                 pending and pending.name==action and pending.target==target for pending in (self.job,self.queued)):
             return True
         if self.job and self.job.name=='chop' and self.job.target==target and action in ('chop','gather'):
@@ -786,9 +815,7 @@ class Game:
         elif action == "craft":
             if product not in RECIPES:
                 return False
-            duration = 3.5 if product in (180, 181) else 5.7 if product in (C["ROHHAMMER"], C["ROHSCHAUFEL"], C["ROHSTREICHHOLZ"]) else 4.5
-            if product in forage.RECIPES:
-                duration = 2.25 if product in forage.STACK else 3.8
+            duration = craft_seconds(product)
             costs, prerequisite = self.ingredients(product),RECIPES[product][1]
             if prerequisite and not self.own(prerequisite):
                 problem = "先制作" + NAMES[prerequisite]
@@ -856,6 +883,9 @@ class Game:
             return False
         self.cancel()
         task = Job(action, target, duration, product)
+        steps = timing.sea_steps(self,task)
+        if steps:
+            task.duration = timing.SEA_SWEEP*len(steps)
         if action=="feed":
             task.mix = dict(mix)
         if action in rhythm.WINDOWS:
@@ -876,7 +906,7 @@ class Game:
                 shake.setup(self,task)
             self.search_count += 1
         self._begin_task(task,route)
-        return True
+        return self.job is task or self.queued is task
 
     def _begin_task(self, task, route):
         if task.name in ("gather","beacon"):
@@ -1138,6 +1168,10 @@ class Game:
         elif action == "board":
             sea = self.launch_cell(job.target)
             if sea:
+                if t.art==1:
+                    self.canoe_heading = int(t.phase)%360
+                else:
+                    self.aim_canoe(sea[0]-self.x,sea[1]-self.y)
                 t.obj, t.phase, t.offset = (0 if t.art == 1 else -1), 0, None
                 from .cinematics import begin_crossing
                 begin_crossing(self, "board", (self.x, self.y), sea)
@@ -1145,7 +1179,10 @@ class Game:
                 self.notify("水面被挡住了，独木舟仍停在原处。")
         elif action == "land":
             sea = self.position
+            # A moored canoe has no animated sprite cycle. Keep its bearing
+            # in the tile's frame so leaving the seat cannot rotate the boat.
             self.tile(*sea).obj = 40
+            self.tile(*sea).phase = self.canoe_heading
             self.tile(*sea).offset = None
             from .cinematics import begin_crossing
             begin_crossing(self, "land", (self.x, self.y), job.target)
@@ -1353,6 +1390,8 @@ class Game:
         qx, qy = project(tx, ty)
         length = math.hypot(qx - px, qy - py)
         quiet = self.sneaking
+        if self.boating and dt>0:
+            self.aim_canoe(tx-self.x,ty-self.y)
         step = dt * (30 if self.swimming else 48 if self.boating else 19 if quiet else 42)
         if length <= step:
             self.x, self.y = tx, ty
@@ -1426,10 +1465,12 @@ class Game:
             "stored_water", "bandages", "waterskin", "boating", "signal", "state", "state_time",
             "next_fire", "treasure", "intro_wreck", "river", "low_warning")}
         payload["rescue"] = self.rescue
-        payload.update(surveyed=self.surveyed,sighting=self.sighting,bay=self.bay,smoke=self.smoke,smoke_source=self.smoke_source)
+        payload.update(surveyed=self.surveyed,sighting=self.sighting,observations=self.observations,bay=self.bay,smoke=self.smoke,smoke_source=self.smoke_source)
         payload["finds"] = [[x,y,i,self.regrow.get((x,y),0)] for (x,y),i in self.finds.items()]
         payload["sparse_finds"] = True
         payload["bank_soil"] = True
+        payload["rechart"] = self.rechart
+        payload["canoe_heading"] = self.canoe_heading
         payload["search_count"] = self.search_count
         payload.update(ecology.save(self))
         payload.update(botany.save(self))
@@ -1633,6 +1674,9 @@ class Game:
         waters.restore(game,data)
         garden.restore(game,data)
         botany.restore(game,data)
+        game.canoe_heading = data.get("canoe_heading",0)
+        if type(game.canoe_heading)!=int or not 0<=game.canoe_heading<360:
+            raise ValueError("独木舟朝向错误")
         rescue.restore(game,data)
         if game.state.startswith("rescue") and not game.rescue or game.state == "crossing" and not game.cinematic:
             raise ValueError("存档缺少演出进度")

@@ -78,8 +78,10 @@ def tap(g):
     gap = abs(u-aim)
     good,perfect = zones(j)
     j.grade = 2 if gap<=perfect else 1 if gap<=good else 0
-    if j.grade:
-        g.audio_events.append({'search':'field_pluck.wav','chop':'field_twig.wav'}.get(j.name,'field_gather_water_1.wav'))
+    # A precise tap already has its own visual feedback. Leave the actual
+    # stroke to the animation, without a dry twig click over the axe.
+    if j.grade and j.name not in ("search","chop"):
+        g.audio_events.append('field_gather_water_1.wav')
     return True
 
 

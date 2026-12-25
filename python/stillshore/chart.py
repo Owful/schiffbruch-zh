@@ -223,15 +223,18 @@ def draw(app, full=False):
         pg.draw.lines(app.screen,INK,True,flag,3)
         pg.draw.polygon(app.screen,GOLD,flag)
         if full:
-            caption = "接船湾" if game.bay else "第二处观测" if game.sighting else "第一处观测"
-            app.text(caption,46,272,19,GOLD)
+            app.text("接船湾",46,272,19,GOLD)
             app.text(rescue.course(game),46,302,15)
-            line = ("金旗周围 5 格内，\n离海不超过 2 格处点前灯。" if game.bay else
-                    f"寻找 {rescue.height(game)} 米以上的高地。\n按 R 举镜，金旗是建议位置。")
-            app.text(line,46,338,14,(172,200,187),208)
-            if game.sighting:
-                px,py = coordinate(*game.sighting,True)
-                pg.draw.polygon(app.screen,(135,219,195),[(px-6,py+4),(px,py-6),(px+6,py+4)])
+            app.text("金旗周围 5 格内，\n离海不超过 2 格处点前灯。",46,338,14,(172,200,187),208)
+    if full and game.state=="play":
+        for q in game.observations:
+            px,py = coordinate(*q,True)
+            pg.draw.polygon(app.screen,INK,[(px-9,py+5),(px,py-9),(px+9,py+5)])
+            pg.draw.polygon(app.screen,(135,236,207),[(px-6,py+3),(px,py-6),(px+6,py+3)])
+        if (not game.surveyed or game.rechart) and game.own(C["ROHFERNROHR"]) and rescue.has_chart(game):
+            app.text(f"辨礁   {len(game.observations)} / {rescue.VIEWS}",46,272,19,GOLD)
+            app.text("沿不同海岸登高，按 R 举镜。",46,307,14)
+            app.text("青色山形标出已观测的地方。\n按 H 看看周围的地势。",46,337,14,(172,200,187),208)
     point = coordinate(x, y, full)
     pg.draw.circle(app.screen, INK, point, 8 if full else 4)
     pg.draw.circle(app.screen, GOLD, point, 5 if full else 3)

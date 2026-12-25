@@ -1,12 +1,22 @@
 # Stillshore 余岸
 
-[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.23) · [湖边实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-lake.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
+[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.24) · [划船与辨礁实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-coast.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
 
 一场海难把你送上了荒岛。沿着溪水找一处落脚的地方，搭帐篷，生火，想办法让过路的船看见你。
 
 海滩上散落着四只系着布条的木箱。箱子里是岸灯的零件，还有守灯人写下的几页交班簿。
 
 ![Stillshore 余岸主菜单](docs/images/python-title.png)
+
+## 绕岛看海
+
+划到沉船旁，按一次 `E`。等第三次收绳，看看从船板缝里捞出了什么。
+
+有了望远镜和航线线索，沿着海岸找个高处，按 `R` 举镜。几朵白浪总在同一个地方碎开。绕到岛的另一面再看，水下的礁石就露了出来。
+
+按 `H` 看地势，按 `M` 翻海图。图上只记下你观测过的山头。等四面海岸都看过了，才会标出接船湾。
+
+![第四次举镜，海面两排白浪之间露出水道](docs/images/python-lookout.png)
 
 ## 掌心的鱼
 
@@ -15,14 +25,6 @@
 下水后按 `F`，用鼠标或左右键跟着鱼游。等它稳稳落在双手之间，看到「合掌」再点一下。要是扑空了，还有时间追上去。同一个鱼点的鱼有自己的游法，多看两次就能摸清它在哪里掉头。
 
 ![湖中捞鱼，鱼游到了掌心的金色刻度下](docs/images/python-lake.png)
-
-## 礁石之间
-
-从沉船里捞起望远镜，爬到山上看看。有几朵白浪，一直停在同一个地方。
-
-换个山头，就能看清礁石之间的水道。按 `M` 在海图上找到接船湾，按 `R` 翻看观测记录。等远处有船灯亮起来，记住它闪了几下、每一下有多长。
-
-![从山头观测两排暗礁之间的水道](docs/images/python-lookout.png)
 
 ## 雨落湖岸
 
@@ -34,10 +36,12 @@
 
 ## 开始旅程
 
-**v0.2.0-python.23** · Windows x64 · 简体中文 · 单人 · 预览版
+**v0.2.0-python.24** · Windows x64 · 简体中文 · 单人 · 预览版
 
-1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.23/Stillshore-0.2.0-python.23-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
+1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
 2. 选择「新的旅程」和上岸的季节。先找淡水，再去树下和海滩搜一搜。树枝和石头各一份就能做石斧。
+
+旧旅程已经找到接船湾，救援信号还不到 95% 时，可以按 `R` 选择「重勘海岸」。暂停重勘就能回到原航线。
 
 | 带上原来的进度 | 操作 |
 | --- | --- |

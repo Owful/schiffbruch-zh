@@ -24,6 +24,31 @@ DURATIONS = {
 }
 
 
+# Separate sweeps in a single uninterrupted action. Saved short jobs use
+# the original single gesture, even if loaded alongside the new animations.
+SEA_SWEEP = 2.7
+SEA_LABELS = {
+    "surface": ("顺流看水面", "捞取漂浮物"),
+    "cabin": ("探入船舱", "搜查舱底"),
+    "wreck": ("试探船板", "摸索夹缝", "拉出遗物"),
+}
+
+
+def sea_steps(g,job):
+    if not job or job.name not in ("search","inspect") or not (g.boating or g.swimming==1):
+        return ()
+    if g.tile(*job.target).obj in (36,37):
+        return SEA_LABELS["cabin" if job.name=="inspect" else "wreck"]
+    return SEA_LABELS["surface"] if g.boating else ()
+
+
+def sweep(job,steps):
+    n = len(steps) if steps and job.duration>=2*SEA_SWEEP else 1
+    pos = min(n,n*job.elapsed/job.duration)
+    i = min(n-1,int(pos))
+    return i,pos-i,n
+
+
 def chop_time(job):
     return job.elapsed / job.duration * CHOP_SECONDS
 

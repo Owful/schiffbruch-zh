@@ -70,7 +70,6 @@ def tap(g,j):
     if delta<=window(j):
         j.beats[i] = 2 if delta<=window(j)*.49 else 1
         j.grade = min(2,sum(b>0 for b in j.beats))
-        g.audio_events.append("field_pluck.wav" if j.beats[i]==2 else "field_gather_forest_0.wav")
     else:
         j.beats[i] = -1
         j.stop = j.elapsed-peak(j,i)

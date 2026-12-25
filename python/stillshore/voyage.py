@@ -101,7 +101,7 @@ def horizon(g,time,observations):
         x,y = 4+i*37%341,40+i*31%17
         w = round(4+3*math.sin(time*2+i))
         pg.draw.line(s,'#ceac7d' if abs(x-74)<8 else '#38777c',(x,y),(x+w,y))
-    gap = int(42*seasons.rise(observations,1,2))
+    gap = int(42*seasons.rise(observations,3,4))
     for k in range(18):
         x = 68+12*k
         if abs(x-161)<gap:
@@ -109,7 +109,7 @@ def horizon(g,time,observations):
         y = (49 if x>161 else 46)+k%3
         h = 2+k*13%5
         light = math.sin(time*3-k*.44)
-        if observations>=.45 and k%3!=2:
+        if observations>=(.45 if k%3==0 else 1.55 if k<8 else 2.45) and k%3!=2:
             pg.draw.polygon(s,"#243b43",[(x-6,y),(x-2,y-h),(x+2,y-h+1),(x+6,y)])
         pg.draw.line(s,"#7bb9b3",(x-5,y),(x+6,y))
         pg.draw.line(s,"#fbf1d7",(x-4,y-round(light)),(x+round(2+light*4),y))
@@ -125,17 +125,16 @@ def sightline(a):
     u = j.elapsed/j.duration
     if u<=.1 or u>=.96:
         return
-    second = bool(g.sighting)
+    count = len(g.observations)
     shift = seasons.rise(u,.22,.71)
-    pic = horizon(g,a.elapsed,int(second)+shift)
+    pic = horizon(g,a.elapsed,count+shift)
     frame = pg.Surface((556,120),pg.SRCALPHA)
     pg.draw.rect(frame,INK,frame.get_rect(),border_radius=11)
     pg.draw.rect(frame,"#547674",frame.get_rect(),1,border_radius=11)
     frame.blit(pg.transform.scale(pic,(526,77)),(15,10))
-    hint = ("这条白线一直没动……底下是礁石。" if not second else
-            "再往左一点……" if shift<.8 else "两排浪中间有条水道，船能进来。")
+    hint = rescue.NOTES[count] if shift>.55 else "等一阵浪过去……"
     frame.blit(a.assets.font(15).render(hint,True,GOLD),(25,90))
-    frame.blit(a.assets.font(14).render("辨礁   2 / 2" if second else "辨礁   1 / 2",True,MUTED),(450,91))
+    frame.blit(a.assets.font(14).render(f"辨礁   {count+1} / {rescue.VIEWS}",True,MUTED),(450,91))
     frame.set_alpha(round(255*seasons.rise(u,.1,.25)*(1-seasons.rise(u,.86,.96))))
     a.screen.blit(frame,(202,515))
 
@@ -143,7 +142,7 @@ def sightline(a):
 def seascape(a,lit):
     time = a.elapsed
     g = a.game
-    s = horizon(g,time,2 if g.surveyed else int(bool(g.sighting)))
+    s = horizon(g,time,rescue.VIEWS if g.surveyed and not g.rechart else len(g.observations))
     if g.signal<rescue.HAIL:
         a.screen.blit(pg.transform.scale_by(s,2),(286,139))
         return
@@ -233,19 +232,20 @@ def draw(a):
     seascape(a,False)
     sos,fires = rescue.lights(g)
     chart = rescue.has_chart(g) or g.surveyed
+    issue = rescue.can_watch(g,g.position)
     pair = rescue.relay(g,fires)
-    height = rescue.height(g)
     seen = g.own(C['ROHFERNROHR'])
     ship = next(((x,y) for x,col in enumerate(g.tiles) for y,t in enumerate(col)
                  if t.obj==(37 if seen else 36)),None)
     ship_dir = '往画面'+beacon.bearing(g.position,ship)+'找沉船。' if ship else ''
     old = g.surveyed and not g.bay
-    count = 2 if g.surveyed else int(bool(g.sighting))
+    done_chart = g.surveyed and not g.rechart
+    count = len(g.observations)
     first = "望远镜已到手。建好求救标记，点燃篝火。" if seen else ship_dir+"打捞望远镜，再建求救标记、点火。"
     clues = "找到入港的旧航线。浪花下面藏着两道礁脊。" if chart else "从另一艘船捞图，或敲开两个补给箱。"+(ship_dir if seen else "")
-    sight = (f"接船湾 · {rescue.course(g)}。按 M 查看金旗范围。" if g.bay else "已记下航向。" if old else
-             f"离上次至少 {rescue.lookout(g)[1]} 格，再登 {height} 米高地。按 M 看金旗。" if count else
-             f"登上海拔 {height} 米的高地举镜。换个山头再看一次。")
+    sight = (f"接船湾 · {rescue.course(g)}。按 M 查看金旗范围。" if rescue.destination(g) else "已记下航向。" if old else
+             "这里能看清海面，举镜看看。" if not issue else
+             issue+"。" if seen and chart else "走遍四面海岸，从不同山脊看浪花。")
     fires_hint = ("间隔 6 格，一堆火离海 2 格内。岸灯可代替它。" if old else
                   "湾内距海 2 格内点前灯，至少 6 格外点后灯。岸灯可替一处。")
     smoke = (f"前灯白烟还剩 {math.ceil(g.smoke)} 秒，留在湾内回应船灯。" if g.smoke else
@@ -255,7 +255,7 @@ def draw(a):
     steps = (
         ("第一缕烟",seen and sos and bool(fires),25,first),
         ("残缺海图",chart,50,clues),
-        ("辨礁  "+str(count)+"/2",g.surveyed,75,sight),
+        ("辨礁" if done_chart else f"辨礁 {count}/{rescue.VIEWS}",done_chart,75,sight),
         ("双火引航",pair,85 if not old else 95,fires_hint),
         ("守灯回信",g.signal>=rescue.RESCUED,100,smoke))
     for i,(name,done,cap,desc) in enumerate(steps):
@@ -267,7 +267,6 @@ def draw(a):
         a.text(name,361,y+8,18,tone)
         a.text(f"{cap}%",457,y+11,14,tone)
         a.text(desc,523,y+4,14,PAPER if current else MUTED,450)
-    issue = rescue.can_watch(g,g.position)
     ready = not rescue.missing(g)
     label = ("回应船灯" if ready else "举镜观测" if not issue else "返回岛上")
     def act():
@@ -281,9 +280,18 @@ def draw(a):
     tip = ("方位已确认。只要再回最后一串灯号。" if rescue.acknowledged(g) else
            "白烟维持 90 秒。湾内有岸灯就不必升烟。" if g.bay and pair else
            "手记里有守灯人的留言。找两页就能拼出航线。" if not count and not seen else
-           "两次观测记下暗礁的位置。火熄后进度保留。")
+           "按 M 看已经观测过的山头，按 H 看地势。" if not g.surveyed else "火熄后，已经积累的信号仍会保留。")
+    if rescue.can_revisit(g):
+        def revisit():
+            g.rechart = not g.rechart
+            a.buttons.clear()
+        if not (g.job and g.job.name=="watch"):
+            a.button("暂停重勘" if g.rechart else "继续重勘" if count else "重勘海岸",
+                     (852,386,119,37),revisit)
+        tip = ("重勘中，接船湾暂时隐藏。暂停可恢复原航线。" if g.rechart else
+               "可自选重勘四面海岸，保留原接船湾和信号。")
     a.text(tip,304,604,14,MUTED)
-    if rescue.destination(g):
+    if g.bay or (chart and seen):
         def show_map():
             a.back()
             a.toggle_map()
@@ -310,7 +318,7 @@ def homeward(a):
     if g.bay:
         a.text("接船湾",995,405,16,GOLD)
         a.text("离岸前的最后一笔",995,438,14,MUTED)
-        a.text("两处山头，一条水道。\n下一艘船就不会像我一样，\n撞上那排礁石了。",995,483,15,PAPER,233)
+        a.text("几座山头，一条水道。\n下一艘船就不会像我一样，\n撞上那排礁石了。",995,483,15,PAPER,233)
     else:
         a.text("灯火还亮着。",995,438,15,MUTED)
     pg.draw.line(s,"#34504f",(0,659),(1280,659))

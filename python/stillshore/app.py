@@ -13,8 +13,8 @@ import pygame as pg
 
 from . import __version__, activities, actor, chart, critters, flora, foley, forage, habitats, keepsakes, relief, scenery, wildlife
 from . import beacon, dusk, ecology, hearth, rhythm, seasons, shorelight, woodland, waters, garden
-from .model import BUILDINGS, BUILD_WORK, C, DATA, FIREPITS, Game, LAKE, MATERIALS, NAMES, RECIPES, TIMBER, TREES, TRUNKS, project, unproject
-from . import quickbar, botany, fuel, encounters, soundtrack, rescue, voyage, sailboat, handfish
+from .model import BUILDINGS, BUILD_WORK, C, DATA, FIREPITS, Game, LAKE, MATERIALS, NAMES, RECIPES, TIMBER, TREES, TRUNKS, craft_seconds, project, unproject
+from . import canoe, quickbar, botany, fuel, encounters, soundtrack, rescue, voyage, sailboat, handfish, timing
 from .actionbar import ActionBar
 from .journeys import backups, describe, snapshot
 from .title import Shore
@@ -68,23 +68,6 @@ class Assets:
             font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc"
             self.fonts[size] = pg.font.Font(str(font) if font.exists() else pg.font.match_font("notosanscjk,wenquanyi"), size)
         return self.fonts[size]
-
-    def canoe(self, frame):
-        # Keep the same silhouette, palette and wake as the seated pose.
-        # Fill only the area behind the rower and paddle with the bare hull.
-        key = ("canoe",frame%4)
-        if key not in self.frames:
-            hull = self.sprite(40,1)
-            colors = {(205,169,133):(255,198,74), (193,161,130):(223,173,64),
-                      (183,154,128):(197,153,57)}
-            boat = self.sprite(105,frame).copy()
-            for x in range(8,21):
-                for y in range(15):
-                    if boat.get_at((x,y))[:3] not in ((255,0,255),(65,169,241)):
-                        wood = hull.get_at((x,y-1))[:3] if y else (255,0,255)
-                        boat.set_at((x,y),colors.get(wood,wood))
-            self.frames[key] = boat
-        return self.frames[key]
 
     def sprite(self, item, frame=0, *, construction=False):
         meta = DATA["sprites"][item]
@@ -210,8 +193,14 @@ class Audio:
         self.last_position = point
         job = game.job if not paused else None
         if job is not self.last_job:
-            pg.mixer.Channel(6).stop()
-            pg.mixer.Channel(7).stop()
+            last = self.last_job
+            forest = last and (last.name=="chop" or last.name=="search" and game.tile(*last.target).obj in TREES)
+            for index in (6,7):
+                channel = pg.mixer.Channel(index)
+                if not paused and forest:
+                    channel.fadeout(65)
+                else:
+                    channel.stop()
             self.last_job = job
             if job:
                 take = self.takes.get(job.name,0)
@@ -523,7 +512,7 @@ class App:
             picture = actor.swimming(clock,face==56,u if job.name=="swim" else 1-u)
         elif g.swimming:
             fishing = job and job.name=="scoop"
-            reach = actor.pulse(job.elapsed/job.duration,.38,.57,.73,.9) if job and job.name in ("scoop","inspect","search") else 0
+            reach = actor.pulse(timing.sweep(job,timing.sea_steps(g,job))[1],.38,.57,.73,.9) if job and job.name in ("scoop","inspect","search") else 0
             left = activities.facing_left(g,job) if job and not fishing else face==56 and not reach
             if fishing and job.duel:
                 self.direction = 57
@@ -539,11 +528,11 @@ class App:
             face = 52 if project(*end)[0]>project(*start)[0] else 50
             boat,moving = False,True
             if scene["kind"]=="board":
-                canoe = pg.transform.scale_by(self.assets.canoe(int(clock*4)),self.zoom)
+                hull = pg.transform.scale_by(canoe.hull(g.canoe_heading),self.zoom)
                 bx,by = self.to_screen(*project(*end))
-                rect = canoe.get_rect(midbottom=(round(bx),round(by+7*self.zoom)))
+                rect = hull.get_rect(center=(round(bx),round(by)))
                 depth = max(depth,project(*end)[1]+1)
-                sprites.append((project(*end)[1],canoe,rect.topleft,None))
+                sprites.append((project(*end)[1],hull,rect.topleft,None))
         elif g.state in ("sleep_enter","sleep_exit"):
             tree = g.tile(*g.position).obj==45
             u = min(1,g.state_time/(3.2 if tree else 1.5))
@@ -595,13 +584,16 @@ class App:
             elif job.name in ("gather","beacon"):
                 depth = max(depth,py+activities.target_offset(g,job).y+.3)
         if picture is None:
+            if boat:
+                face = canoe.facing(g.canoe_heading)
             picture = actor.travel(face,clock,moving=moving,quiet=g.sneaking,boat=boat)
         sx,sy = self.to_screen(px,py)
         if hasattr(self,"light") and g.state in ("play","critical","rescue_walk"):
             self.light.traveller((sx,sy),not g.swimming and g.own(forage.LANTERN),moving,face,g.torch>0 and seasons.bloom(g))
         if boat:
-            hull = pg.transform.scale_by(self.assets.canoe(int(clock*4)),self.zoom)
-            rect = hull.get_rect(midbottom=(round(sx),round(sy+7*self.zoom)))
+            tick = int(clock*12)%6 if moving else -1
+            hull = pg.transform.scale_by(canoe.hull(g.canoe_heading,tick),self.zoom)
+            rect = hull.get_rect(center=(round(sx),round(sy)))
             sprites.append((py,hull,rect.topleft,None))
         image,pos = actor.project_cel(picture,self.zoom,(sx,sy))
         if alpha<1:
@@ -749,6 +741,9 @@ class App:
                     image = pg.transform.scale_by(water,self.zoom)
                     px, py = self.to_screen(wx-28,wy-30)
                     sprites.append((wy-64,image,(round(px),round(py)),(x,y)))
+                elif t.obj==40 and t.art==1 and not t.unfinished:
+                    image = pg.transform.scale_by(canoe.hull(int(t.phase)%360),self.zoom)
+                    sprites.append((wy,image,image.get_rect(center=(round(sx),round(sy))).topleft,(x,y)))
                 elif t.obj > 0:
                     meta = DATA["sprites"][t.obj]
                     frame = int(t.phase)
@@ -930,6 +925,8 @@ class App:
 
     def objective(self):
         game = self.game
+        if timing.sea_steps(game,game.job):
+            return "正在打捞遗物" if game.job.name=="search" and game.tile(*game.job.target).obj in (36,37) else "正在搜寻物资"
         if game.job and game.job.name=="watch":
             return "正在辨认暗礁……"
         if not game.own(C["ROHAXT"]) and not (game.boating or game.swimming or game.own(C["ROHFERNROHR"])):
@@ -1136,7 +1133,8 @@ class App:
                 self.button(NAMES[item], (980, y, 280, 34), lambda p=item: self.command("craft", p),
                             not owned, icon=item if item not in (180,181) else None)
                 if suffix:
-                    self.text(suffix, 1163, y + 7, 14, MUTED)
+                    self.text(suffix, 1119, y + 7, 13, MUTED)
+                self.text(f"{craft_seconds(item):g} 秒", 1200, y + 7, 13, MUTED)
                 message = "  ".join(f"{NAMES[i]} {self.game.inventory.get(i, 0)}/{n}" for i, n in costs.items())
                 self.text(message, 989, y + 35, 13, MUTED, 267)
                 if item in forage.USES:
@@ -1231,6 +1229,11 @@ class App:
             voyage.sightline(self)
         elif rhythm.active(self.game):
             rhythm.draw(self)
+        elif (steps := timing.sea_steps(self.game,self.game.job)) and self.game.job.duration>=2*timing.SEA_SWEEP:
+            i,_,n = timing.sweep(self.game.job,steps)
+            pg.draw.rect(self.screen,CARD,(390,602,180,34),border_radius=6)
+            self.text(steps[i],405,608,15,TEXT)
+            self.text(f"{i+1} / {n}",509,608,15,GOLD)
         elif self.game.notice_time and not self.fuel_order:
             width = min(910, self.assets.font(16).size(self.game.notice)[0] + 32)
             height = 18+max(1,math.ceil(self.assets.font(16).size(self.game.notice)[0]/868))*self.assets.font(16).get_linesize()

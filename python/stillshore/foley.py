@@ -45,6 +45,18 @@ def cues(g,job,take):
     from .model import TREES
     d = job.duration
     name = job.name
+    steps = timing.sea_steps(g,job)
+    if steps and d>=2*timing.SEA_SWEEP:
+        n = len(steps)
+        result = []
+        for i in range(n):
+            start = i*d/n
+            if i==n-1 and g.tile(*job.target).obj in (36,37):
+                result.append((start+.19,"salvage.ogg",.36,6))
+            else:
+                result.append((start+.57,f"field_search_water_{(i+take)%2}.wav",.31,6))
+            result.append((start+1.63,f"field_gather_water_{i%2}.wav",.27,7))
+        return result
     if name in ("inspect","search") and g.tile(*job.target).obj in (36,37):
         return [(.08*d,"salvage.ogg",.42,6),(.61*d,"field_gather_water_1.wav",.33,7)]
     if name=="craft" and job.product in f.COOKING:
@@ -59,20 +71,23 @@ def cues(g,job,take):
         return [(.2*d,"knistern.wav",.32,6)]
     if name=="chop":
         rate = d/timing.CHOP_SECONDS
-        return [((hit-.12)*rate,"faellen.wav",.75,6) for hit in timing.STROKES]+[
-            (timing.BREAK*rate,"baumfaellt.wav",.65,7)]
+        gains = (.53,.50,.57,.56,.65)
+        return [(hit*rate-.12,f"tree_axe{(i+take)%3}.wav",gains[i],6)
+                for i,hit in enumerate(timing.STROKES)]+[
+            (timing.LAND*rate-1.026,"tree_fall.wav",.52,7)]
     if name=="eat":
         return [(.25*d,"field_gather_grass_0.wav",.27,6),
                 (.37*d,"field_pluck.wav",.43,7),(.635*d,"eat.wav",.5,6)]
     if name=="search" and g.tile(*job.target).obj in TREES:
         if job.beats:
             from . import shake
-            return [(shake.peak(job,i)-.18,f"field_search_forest_{(take+i)%2}.wav",.33,6)
-                    for i in range(3)]+[(shake.release(job)+.49,"field_twig.wav",.25,7),
-                                      (d-.92,"field_gather_forest_1.wav",.25,7)]
-        twig = (.33,.43) if job.variant>=2 else (.40,)
-        return [(.22*d,sound(g,job,take),.54,6),
-                *((hit*d,"field_twig.wav",.33,7) for hit in twig),(.68*d,"field_pluck.wav",.26,7)]
+            return [(shake.peak(job,i)-.35,f"tree_rustle{(take+i)%2}.wav",gain,6+i%2)
+                    for i,gain in enumerate((.52,.60,.55))]+[
+                        (d-1.11,"tree_brush.wav",.38,7)]
+        return [(.39*d-.35,f"tree_rustle{take%2}.wav",.52,6),
+                (.66*d,"tree_brush.wav",.32,7)]
+    if name=="gather" and job.product==f.WOODPILE:
+        return [(.05,"tree_brush.wav",.34,6),(timing.PICKUP_CONTACT*d,"field_twig.wav",.14,7)]
     if name=="gather":
         return [(.09*d,sound(g,job,take),.48,6),(timing.PICKUP_CONTACT*d,pickup(job.product),.4,7)]
     if job.duel:
@@ -112,6 +127,8 @@ def cues(g,job,take):
                       "bandage":(.24,"bandage.wav"),"hunt":(.54,"schleuder.wav")}[name]
         return [(start*d,clip,.5,6)]
     clip = sound(g,job,take)
+    if name=="craft" and d>=5:
+        return [(.16*d,clip,.47,6),(.56*d,clip,.36,7)]
     if clip:
         return [({"search":.19,"craft":.10}.get(name,0)*d,clip,.58,6)]
     return []

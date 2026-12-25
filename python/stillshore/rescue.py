@@ -92,27 +92,50 @@ def ground(g):
     return seen
 
 
-def lookout(g):
-    # Cache one connected component across steps, not one flood fill per frame.
-    if g.swimming or g.boating:
-        return 20,10,None
-    old = getattr(g,"_lookout",None)
-    if old and old[0]==(g.sighting,g.next_fire,g.day) and g.position in old[1] and (
-            old[2][2] is None or g.walkable(*old[2][2],explored=False)):
+def coast_frame(g):
+    # The centre belongs to the island, not to the visible patch or camp.
+    # Lakes, campsites and seasons must not move the boundaries between coasts.
+    if not hasattr(g,"_coast_frame"):
+        pts = [(x-y,x+y) for x,col in enumerate(g.tiles) for y,t in enumerate(col) if t.art!=1]
+        g._coast_frame = tuple((min(v)+max(v))/2 for v in zip(*pts)) or (0.,60.)
+    return g._coast_frame
+
+
+def bearing(g,p):
+    a,b = coast_frame(g)
+    u,v = p[0]-p[1]-a,p[0]+p[1]-b
+    k = (0 if u>=0 else 2) if abs(u)>=abs(v) else (1 if v>=0 else 3)
+    return k,max(abs(u),abs(v)),min(abs(u),abs(v))
+
+
+def ridges(g):
+    """Many viewpoints on each outer slope. Only use terrain reachable on foot."""
+    old = getattr(g,"_ridges",None)
+    if old and old[0]==(g.next_fire,g.day) and g.position in old[1]:
         return old[2]
     land = ground(g)
-    origin = g.sighting or g.position
-    distance = min(10,int(max(math.dist(p,origin) for p in land))) if g.sighting else 0
-    region = [q for q in land if math.dist(origin,q)>=distance]
-    height = min(20,max(metres(g,q) for q in region))
-    pick = min((q for q in region if metres(g,q)>=height),key=lambda q:(math.dist(g.position,q),q))
-    result = height,distance,pick
-    g._lookout = (g.sighting,g.next_fire,g.day),land,result
+    parts = [[] for _ in range(4)]
+    for p in land:
+        k,r,s = bearing(g,p)
+        parts[k].append((p,r,s))
+    result = []
+    for side in parts:
+        extent = max((r for p,r,s in side),default=0)
+        outer = {p for p,r,s in side if r>=extent*.48 and s<=r*.70}
+        if len(outer)<8:
+            outer = {p for p,r,s in side if r>=extent*.40}
+        levels = sorted((metres(g,p) for p in outer),reverse=True)
+        if len(levels)>7 and levels[7]<8:
+            outer.update(p for p,r,s in side if r>=extent*.38 and s<=r*.80)
+            levels = sorted((metres(g,p) for p in outer),reverse=True)
+        # Low islands still offer a choice of slopes rather than a single peak.
+        threshold = 0
+        if levels:
+            low_slope = min(10,levels[min(7,len(levels)-1)])
+            threshold = min(20,max(levels[len(levels)//4],low_slope))
+        result.append((outer,threshold))
+    g._ridges = (g.next_fire,g.day),land,result
     return result
-
-
-def height(g):
-    return lookout(g)[0]
 
 
 def bay_site(g):
@@ -128,12 +151,14 @@ def bay_site(g):
     return max(docks,key=rank)
 
 
-def destination(g):
+def can_revisit(g):
     from .model import C
-    if g.bay:
-        return g.bay
-    if not g.surveyed and g.own(C["ROHFERNROHR"]) and has_chart(g):
-        return lookout(g)[2]
+    return (g.surveyed and g.bay is not None and len(g.observations)<VIEWS
+            and g.signal<HAIL and has_chart(g) and g.own(C["ROHFERNROHR"]))
+
+
+def destination(g):
+    return None if g.rechart else g.bay
 
 
 def course(g):
@@ -150,17 +175,30 @@ def metres(g,p):
 
 def can_watch(g,p):
     from .model import C
-    if g.surveyed:
+    if g.surveyed and not g.rechart:
         return '已经记下航向'
     if not (g.own(C["ROHFERNROHR"]) and has_chart(g)):
         return '先找望远镜和航线线索'
     if g.swimming or g.boating:
         return '先回到岛上'
-    if g.sighting and math.dist(g.sighting,p)<lookout(g)[1]:
-        return f"换个角度，离第一处至少 {lookout(g)[1]} 格"
-    if not g.walkable(*p) or metres(g,p)<height(g):
-        return f'到海拔 {height(g)} 米以上的高地观测'
+    k,_,_ = bearing(g,p)
+    if any(bearing(g,q)[0]==k for q in g.observations):
+        return '这片海已记下，去岛的另一面看看'
+    outer,threshold = ridges(g)[k]
+    if not g.walkable(*p) or p not in outer:
+        return '这里望不远，沿山脊往海边走'
+    if metres(g,p)<threshold:
+        return '这儿太低，找附近更高的坡地'
     return ''
+
+
+# The chart records what the player actually saw, never an unexplored goal.
+NOTES = ("浪头总在同一处碎开，下面藏着礁石。",
+         "退潮了。水下露出一排黑色的石脊。",
+         "远处也有白浪，原来有两道礁脊。",
+         "两排浪之间留着一道深水，船能进来！")
+CAPS = (RIDGE,56*3600,62*3600,68*3600)
+VIEWS = len(NOTES)
 
 
 def watch(g,j):
@@ -168,20 +206,25 @@ def watch(g,j):
     if reason or g.position!=j.target:
         g.notify(reason or "到了高处才能看清。")
         return
+    last = len(g.observations)==VIEWS-1
+    if last and not g.surveyed:
+        g.bay = bay_site(g)
+        if g.bay is None:
+            g.notify("没有看到畅通航道，换个位置或移开岸边的船。")
+            return
     g.reveal(4)
     g.audio_events.append('归岸风铃')
-    if not g.sighting:
-        g.sighting = g.position
+    g.observations.append(g.position)
+    g.sighting = g.observations[0]
+    n = len(g.observations)
+    if not last:
         g.journal.mark("sighting")
-        g.notify("白浪下面全是暗礁。得再换个山头看，按 M 看第二处观测点。")
-        return
-    g.bay = bay_site(g)
-    if g.bay is None:
-        g.notify("没有看到畅通航道，换个位置或移开岸边的船。")
+        g.notify(f"辨礁 {n}/{VIEWS}  ·  {NOTES[n-1]}换一面海岸再看。")
         return
     g.surveyed = True
+    g.rechart = False
     g.journal.mark("bay")
-    g.notify(f"两道白浪之间有个缺口！接船湾在{course(g)}，按 M 查看。")
+    g.notify("四面海岸都看过了。水道就在两排浪之间，接船湾已记在海图上。")
 
 
 def advance(g,dt,sos,fires):
@@ -197,7 +240,7 @@ def advance(g,dt,sos,fires):
         return
     # A completed leg stays logged. The two lights are live bearings and must
     # stay lit through the reply. Older saves keep every earned percentage.
-    cap = HAIL if g.surveyed else 62*3600 if g.sighting else RIDGE if has_chart(g) else CHART
+    cap = HAIL if g.surveyed and not g.rechart else CAPS[len(g.observations)] if has_chart(g) else CHART
     if cap==HAIL and not relay(g,fires):
         cap = FIRES
     elif cap==HAIL and not smoke_ready(g):
@@ -210,8 +253,8 @@ def advance(g,dt,sos,fires):
     if g.signal==cap:
         g.audio_events.append("归岸风铃")
         g.notify({CHART:"还不知道船从哪来。去另一艘沉船找图，或找两页交班簿。",
-                  RIDGE:f"带望远镜登上海拔 {height(g)} 米的高地，观测航线。",
-                  62*3600:"一处望不清暗礁。按 M 找第二个山头。",
+                  RIDGE:"带望远镜去临海的山脊。按 R 举镜辨礁。",
+                  **dict.fromkeys(CAPS[1:],"这面海岸已经记下，换个山头看看别处的浪。"),
                   FIRES:"两处灯火相隔至少 6 格，前灯要临海。按 R 查看选址。",
                   85*3600:"船还看不清。往海湾前灯添棕叶或藤蔓，升起白烟。",
                   HAIL:"海面上有船灯在闪！到接船湾按 R 回信。" if g.bay else "到海边按 R 回信。"}[cap])
@@ -251,10 +294,10 @@ def objective(g):
         return "用十块石头建造求救标记"
     if not has_chart(g) and not g.surveyed:
         return "打捞藏宝图或找两页交班簿"
-    if not g.surveyed:
+    if not g.surveyed or g.rechart:
         if not can_watch(g,g.position):
             return "在这里按 R 观测航线"
-        return f"第{2 if g.sighting else 1}处高地 · {course(g)}"
+        return f"辨礁 {len(g.observations)}/{VIEWS} · "+("换一面海岸登高" if g.observations else "找临海的高地")
     if not fires:
         if g.lamp_site and in_bay(g,g.lamp_site):
             return "在岸灯 6 格外点一堆火"
@@ -307,6 +350,20 @@ def restore(g,data):
             if not isinstance(value,list) or len(value)!=2 or any(type(i)!=int or not 0<=i<60 for i in value):
                 raise ValueError("航线位置错误")
             setattr(g,field,tuple(value))
+    records = data.get("observations",[list(g.sighting)] if g.sighting and not g.surveyed else [])
+    if not isinstance(records,list) or len(records)>VIEWS or (not g.surveyed and len(records)==VIEWS):
+        raise ValueError("辨礁记录错误")
+    g.observations = []
+    for p in records:
+        if not isinstance(p,list) or len(p)!=2 or any(type(v)!=int or not 0<=v<60 for v in p):
+            raise ValueError("观测位置错误")
+        if any(bearing(g,p)[0]==bearing(g,q)[0] for q in g.observations):
+            raise ValueError("重复的观测海岸")
+        g.observations.append(tuple(p))
+    g.sighting = g.observations[0] if records else g.sighting
+    g.rechart = data.get("rechart",False)
+    if type(g.rechart)!=bool or (g.rechart and not can_revisit(g)):
+        raise ValueError("重新勘测的记录错误")
     g.smoke = data.get("smoke",0.)
     if not 0<=g.smoke<=SMOKE_SECONDS or (g.bay and not g.surveyed) or bool(g.smoke)!=bool(g.smoke_source):
         raise ValueError("引航记录错误")

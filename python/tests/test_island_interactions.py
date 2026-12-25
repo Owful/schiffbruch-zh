@@ -78,8 +78,8 @@ class WoodlandTests(unittest.TestCase):
             g.tile(*p).obj = 26
             g.request("chop",p)
             cues = foley.cues(g,g.job or g.queued,0)
-            self.assertEqual(sum(name=="faellen.wav" for _,name,_,_ in cues),5)
-            self.assertEqual(sum(name=="baumfaellt.wav" for _,name,_,_ in cues),1)
+            self.assertEqual(sum(name.startswith("tree_axe") for _,name,_,_ in cues),5)
+            self.assertEqual(sum(name=="tree_fall.wav" for _,name,_,_ in cues),1)
             until(g,timing.BREAK+.15)
             g = restore(g)
             art,pivot = woodland.performance(g,g.job,0,None)

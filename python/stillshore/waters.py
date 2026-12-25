@@ -161,12 +161,18 @@ def finish(g,j):
         g.notify("回到了岸上，体力会慢慢恢复。")
 
 
+def time_to_search(g,duration):
+    shore_path = next(shore(g,g.position,with_distance=True),None)
+    return bool(shore_path and g.stamina>10+RATE[g.swimming]*(duration*TREAD+1.25*shore_path[2]+2))
+
+
 def advance(g,dt):
     if not g.swimming:
         g.stamina = min(100.,g.stamina+5*dt)
         return
     rate = RATE[g.swimming]
-    effort = TREAD if handfish.active(g.job) else 1.
+    searching = g.job and g.job.name in ("inspect","search")
+    effort = TREAD if handfish.active(g.job) or searching else 1.
     g.stamina = max(0.,g.stamina-dt*rate*effort)
     if g.returning or g.job and g.job.name=="ashore":
         return

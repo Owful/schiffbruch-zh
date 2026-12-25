@@ -116,8 +116,10 @@ if not rescue.has_chart(game):
     action('salvage',other)
 walk(coast,True);action('land',coast)
 # Read the sailing route on the ridge, then lay out a pair of leading lights.
-for _ in range(2):
-    peak=rescue.destination(game)
+for _ in range(rescue.VIEWS):
+    choices = [p for outer,h in rescue.ridges(game) for p in outer
+               if rescue.metres(game,p)>=h and all(rescue.bearing(game,p)[0]!=rescue.bearing(game,q)[0] for q in game.observations)]
+    peak=min(choices,key=lambda p:(math.dist(game.position,p),p))
     walk(peak)
     action('watch')
 assert game.surveyed and game.bay

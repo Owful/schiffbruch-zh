@@ -65,13 +65,17 @@ class Lights(TestCase):
         g.update(.1)
         self.assertEqual(g.signal,rescue.RIDGE)
         self.assertFalse(g.request("watch"))
-        g.tile(30,30).height = 2
+        origin = g.position
+        area,_ = rescue.ridges(g)[0]
+        g.x,g.y = max(area,key=lambda p:rescue.metres(g,p))
+        g.reveal()
         self.assertTrue(g.request("watch"))
         finish(g)
         g = copy_game(g)
         self.assertEqual(g.sighting,g.position)
         self.assertFalse(g.surveyed)
         self.assertFalse(g.request("watch"))
+        g.x,g.y = origin
         # Existing saves that already completed the survey retain the old coastline.
         rescue.restore(g,{"surveyed":True})
         self.assertTrue(g.surveyed)

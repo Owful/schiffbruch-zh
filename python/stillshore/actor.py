@@ -372,8 +372,6 @@ def heading(dx,dy):
 def travel(direction,clock,*,moving=False,quiet=False,boat=False,climb=False):
     vertical = direction in (51,53)
     view = {51:"back",53:"front",50:"side",52:"side",54:"away",55:"away"}.get(direction,"three")
-    if boat:
-        view = "away" if direction in (51,54,55) else "three"
     # A step covers about 11 island pixels. At a walk the foot that is
     # bearing weight travels back relative to the body, the other swings.
     phase = clock*math.tau*(1.17 if quiet else 1.87)
@@ -393,7 +391,11 @@ def travel(direction,clock,*,moving=False,quiet=False,boat=False,climb=False):
         pose.hand = pose.chest+V(3-drive*1.5,3-lift)
         pose.other = pose.chest+V(5,1-lift)
         pose.draw(s)
-        blade = O+V(9+drive*5,5-lift*6)
+        if vertical:
+            blade = O+V(11-lift,3+drive*(5 if direction==53 else -5)-lift*4)
+        else:
+            tilt = -1 if direction in (54,55) else 0 if direction in (50,52) else 1
+            blade = O+V(7+drive*6,6+tilt*drive*2-lift*6)
         shaft = pose.hand-(blade-pose.hand)*.43
         line(s,EDGE,shaft,blade,2)
         line(s,"#e8a352",shaft,blade)

@@ -1,7 +1,7 @@
 """One focused object, independent of the cursor or the camera."""
 import math
 import pygame as pg
-from . import rescue, botany, ecology, encounters, fuel, garden, critters, beacon, waters, forage as f
+from . import timing, rescue, botany, ecology, encounters, fuel, garden, critters, beacon, waters, forage as f
 from .model import TREES, BUILDINGS, NAMES, C, LAKE
 
 INK,GOLD,SOFT = "#142d31","#f4cd88","#b7cfc1"
@@ -352,8 +352,10 @@ def boat_panel(a,y):
              lambda:run(a,"fish",g.position),g.own(C["ROHANGEL"]))
     a.button("在这里靠岸" if "land" in keys else "选一处空旷海岸",(980,y+197,279,42),
              lambda:run(a,"land",target),"land" in keys)
-    if wreck:
-        hint = "船舱还有零散物资可以搜索。" if g.own(item) else "按 E 打捞"+NAMES[item]+"，也可以直接点沉船。"
+    if timing.sea_steps(g,g.job):
+        hint = "等收绳后再划船，离开会中断打捞。" if wreck else "正在搜索海面，划走会中断搜索。"
+    elif wreck:
+        hint = "船舱里的零散物资可以单独搜索。" if g.own(item) else "按 E 打捞"+NAMES[item]+"，也可以直接点沉船。"
     else:
         hint = "点岸边空地，再按 E 上岸。" if g.own(C["ROHFERNROHR"]) else "沿海岸寻找沉船。靠近后按 E 打捞，或直接点船身。"
     a.text(hint,982,y+263,15,SOFT,268)

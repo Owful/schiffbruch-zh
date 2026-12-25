@@ -1527,6 +1527,97 @@
       "rms_dbfs": -17.82,
       "sha256": "ff00ec0c76cb22abcf6b5b6c210f212fae5316e17498cffcdf23ad9070210757",
       "license": "Project license"
+    },
+    {
+      "file": "tree_rustle0.wav",
+      "purpose": "Tree canopy / close leaves",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.96,
+      "peak_dbfs": -15.89,
+      "rms_dbfs": -36.57,
+      "sha256": "27b6523fccfe28279e2a47f43f58c7e0b8f79e81803540239ccc4ebff9eb0308",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_rustle1.wav",
+      "purpose": "Tree canopy / returning bough",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.96,
+      "peak_dbfs": -16.49,
+      "rms_dbfs": -40.25,
+      "sha256": "6ad5b82ffcfd4b2836e6d0091183fc80e91ede9db901286c95957282c72c96a1",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_brush.wav",
+      "purpose": "Tree canopy / leaf settling",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.82,
+      "peak_dbfs": -26.15,
+      "rms_dbfs": -51.27,
+      "sha256": "b88dc6240a98cbd3915ea891aaf08791403d55949f2427d092f1e4b87e890a82",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_axe0.wav",
+      "purpose": "Axe / wood impact 1",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.575,
+      "peak_dbfs": -6.37,
+      "rms_dbfs": -30.73,
+      "sha256": "080bec4dec6020a1074226a4fde07efe747e88df2fcffad731106a3bd9cad9af",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_axe1.wav",
+      "purpose": "Axe / wood impact 2",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.575,
+      "peak_dbfs": -6.47,
+      "rms_dbfs": -34.19,
+      "sha256": "c523a69132191124d70205e1edadf4994b2ef509dc9a3c065ab61eebeb844187",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_axe2.wav",
+      "purpose": "Axe / wood impact 3",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 0.575,
+      "peak_dbfs": -6.05,
+      "rms_dbfs": -29.51,
+      "sha256": "d5a2d1c6bbe149cd97ac4297b09e316abd4e124a0b720bafd8493ef2861d6244",
+      "license": "Project license"
+    },
+    {
+      "file": "tree_fall.wav",
+      "purpose": "Creak, canopy and trunk landing",
+      "sources": [
+        "Sound"
+      ],
+      "loop": false,
+      "seconds": 1.64,
+      "peak_dbfs": -5.13,
+      "rms_dbfs": -37.52,
+      "sha256": "35c9c9d0eb5d014f9cafbb80642b671497e32b8fede961d30f31cb12255ef8c9",
+      "license": "Project license"
     }
   ],
   "inputs": [
