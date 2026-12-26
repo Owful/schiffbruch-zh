@@ -22,7 +22,7 @@ class Fishing(TestCase):
     def test_saved_cast_and_next_seed(self):
         g = self.cast()
         g.pulling = True
-        advance(g,lambda:fishing.state(g.job)=='warn')
+        advance(g,lambda:fishing.state(g.job)=='follow')
         other = copy_game(g)
         self.assertEqual(other.job.duel,g.job.duel)
         self.assertEqual(other.search_count,g.search_count)
@@ -42,7 +42,8 @@ class Fishing(TestCase):
                 j = g.job
                 g.pulling = hold
                 finish(g)
-                self.assertEqual(j.duel['broken'],hold and not hand)
+                self.assertTrue(j.duel['resolved'])
+                self.assertEqual(j.grade,0)
                 self.assertFalse(g.own(forage.FISH))
 
 

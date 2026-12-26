@@ -8,7 +8,7 @@ import heapq
 import math
 from pathlib import Path
 import random
-from . import beacon, critters, ecology, forage, seasons, timing, waters, garden, botany, fuel, encounters, rhythm, fishing, handfish, rescue
+from . import beacon, critters, ecology, forage, seasons, timing, waters, garden, botany, fuel, encounters, rhythm, fishing, handfish, fishtrack, rescue
 
 DATA = json.loads(Path(__file__).with_name("data.json").read_text(encoding="utf-8"))
 C = DATA["constants"]
@@ -573,7 +573,8 @@ class Game:
         if self.returning or self.state not in ("play", "intro", "critical"):
             return
         # A command may interrupt the lift, but not undo a resolved catch.
-        if handfish.active(self.job) and handfish.mode(self.job)=="done":
+        if ((handfish.active(self.job) and handfish.mode(self.job)=="done") or
+                (fishtrack.active(self.job) and self.job.duel["resolved"])):
             self.complete()
         self.route.clear()
         self.job = self.queued = None
@@ -1136,7 +1137,9 @@ class Game:
                             +("、海珠 ×1" if self.inventory.get(forage.PEARL,0)>pearls else ""))
             else:
                 broken = job.duel.get("broken")
-                if action=="fish":
+                if action=="fish" and fishtrack.active(job):
+                    self.notify("鱼脱钩了。短按微调，尽量让白线留在金色区里。")
+                elif action=="fish":
                     self.notify("拉得太紧，线断了。鱼猛冲时松开空格。" if broken else "鱼脱钩了。趁它停下来，按住空格收线。")
                 else:
                     self.notify("鱼钻进深水了，约 4 秒后会游回这里。")

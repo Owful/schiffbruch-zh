@@ -1,6 +1,6 @@
 # Stillshore 余岸
 
-[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.24) · [划船与辨礁实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-coast.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
+[下载 Windows 版](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.25/Stillshore-0.2.0-python.25-Windows-x64.zip) · [备用下载](https://github.com/Owful/schiffbruch-zh/releases/tag/v0.2.0-python.25) · [划船与辨礁实机演示](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-coast.mp4) · [游玩指南](python/README.md) · [更新记录](CHANGELOG.md)
 
 一场海难把你送上了荒岛。沿着溪水找一处落脚的地方，搭帐篷，生火，想办法让过路的船看见你。
 
@@ -22,9 +22,9 @@
 
 水面冒起一串小泡，刚才从指缝里溜走的鱼又游回来了。
 
-下水后按 `F`，用鼠标或左右键跟着鱼游。等它稳稳落在双手之间，看到「合掌」再点一下。要是扑空了，还有时间追上去。同一个鱼点的鱼有自己的游法，多看两次就能摸清它在哪里掉头。
+岸边选「钓鱼」，或下水后按 `F` 徒手捞鱼。按住空格或鼠标左键让白线向右，松开向左。跟着金色区游，进度满了就会自动收竿或合掌。偏得越远、越久，进度退得越快。归零之前把白线追进金色区，还有机会。同一个鱼点的鱼有自己的游法，多看两次就能摸清它在哪里掉头。
 
-![湖中捞鱼，鱼游到了掌心的金色刻度下](docs/images/python-lake.png)
+![湖中捞鱼，白线紧跟鱼下方的金色区域](docs/images/python-lake.png)
 
 ## 雨落湖岸
 
@@ -36,9 +36,9 @@
 
 ## 开始旅程
 
-**v0.2.0-python.24** · Windows x64 · 简体中文 · 单人 · 预览版
+**v0.2.0-python.25** · Windows x64 · 简体中文 · 单人 · 预览版
 
-1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.24/Stillshore-0.2.0-python.24-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
+1. 下载并完整解压 [Windows 游戏包](https://github.com/Owful/stillshore/releases/download/v0.2.0-python.25/Stillshore-0.2.0-python.25-Windows-x64.zip)，打开 `Stillshore` 文件夹，双击 `Stillshore.exe`。
 2. 选择「新的旅程」和上岸的季节。先找淡水，再去树下和海滩搜一搜。树枝和石头各一份就能做石斧。
 
 旧旅程已经找到接船湾，救援信号还不到 95% 时，可以按 `R` 选择「重勘海岸」。暂停重勘就能回到原航线。
@@ -65,8 +65,8 @@
 | 拾取与捕捉 | 点击物品或按 `E` 拾取，按住 `Shift` 轻步，按 `F` 捕捉 |
 | 切换目标 | 走近后看底栏，按 `Tab` 切换目标，鼠标移到灰色按钮上查看条件 |
 | 游泳与打捞 | 选中湖面或海面，点「下水游泳」。沉船旁按 `E` 打捞，其他地方按 `E` 返岸 |
-| 徒手捞鱼 | 水中按 `F`，用鼠标、`A` / `D` 或左右键跟鱼。跟稳后单击或按空格合掌 |
-| 钓鱼 | 按住空格收线，鱼掉头变黄时松开 |
+| 徒手捞鱼 | 水中按 `F` 或点鱼影，跟住金色区，满格自动合掌 |
+| 钓鱼 | 空格或鼠标左键按住向右，松开向左，白线跟上金色区，满格自动收竿 |
 | 摇树 | 枝头进入亮框时轻点空格，左右交替共三次 |
 | 救援 | 按 `R` 查看航线、登高观测或向来船回信 |
 | 移栽 | 做好木铲，在「行动」里点「移栽选株」。移树要先砍树、收木料，再挖树根 |

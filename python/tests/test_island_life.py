@@ -33,15 +33,10 @@ def at_water(art):
 
 
 def reel(g):
-    from stillshore import fishing, handfish
+    from stillshore import fishtrack
     j = g.job
-    while g.job is j and handfish.active(j) and handfish.mode(j)!='done':
-        j.duel['aim'] = handfish.path(j)
-        g.update(.04)
-        if handfish.mode(j)=='gold':
-            rhythm.tap(g)
-    while g.job is j and fishing.state(j)!='done':
-        g.pulling = fishing.state(j)=='pull'
+    while g.job is j and not j.duel["resolved"]:
+        g.pulling = fishtrack.target(j)>j.duel["cursor"]+.09*j.duel["velocity"]
         g.update(.04)
     g.pulling = False
     assert j.grade==2
@@ -327,20 +322,32 @@ class Controls(unittest.TestCase):
             click(rect.center)
             advance(g,lambda:bool(g.job))
             self.assertEqual((g.job.name,g.job.target),("scoop",p))
-            from stillshore import handfish, fieldwork
-            advance(g,lambda:handfish.mode(g.job)=='follow')
+            from stillshore import fishtrack
+            j = g.job
+            self.assertTrue(fishtrack.active(j))
+            advance(g,lambda:j.elapsed>1.25)
             draw()
             click((665,600))
-            self.assertEqual(handfish.mode(g.job),'miss')
+            self.assertIs(a.reel_mouse,j)
+            self.assertTrue(g.pulling)
+            g.update(.08)
+            a.event(pg.event.Event(pg.MOUSEBUTTONUP,button=1))
+            self.assertIsNone(a.reel_mouse)
             self.assertFalse(g.pulling)
-            j = g.job
-            while handfish.mode(j) not in ('gold','done'):
-                x = 200+2*(fieldwork.BANK+fieldwork.REACH*handfish.path(j))
-                a.event(pg.event.Event(pg.MOUSEMOTION,pos=(round(x),527),rel=(1,0)))
-                g.update(.04)
-            self.assertEqual(handfish.mode(j),'gold')
             draw()
-            click((round(x),527))
+            click((408,380))
+            self.assertIs(a.reel_mouse,j)
+            a.event(pg.event.Event(pg.WINDOWFOCUSLOST))
+            self.assertFalse(g.pulling)
+            self.assertIsNone(a.reel_mouse)
+            a.event(pg.event.Event(pg.WINDOWFOCUSGAINED))
+            while not j.duel["resolved"]:
+                if (fishtrack.target(j)>j.duel["cursor"]+.09*j.duel["velocity"])!=g.pulling:
+                    if g.pulling:
+                        a.event(pg.event.Event(pg.MOUSEBUTTONUP,button=1))
+                    else:
+                        click((408,380))
+                g.update(.04)
             self.assertEqual(j.grade,2)
             finish(g)
             self.assertEqual(g.inventory[f.FISH],2)

@@ -432,7 +432,7 @@ def swimming(clock,left,depth=None,reach=0.,scoop=None):
     if scoop:
         # Stay level with the fish. Cup both palms at the surface, then lift
         # the catch before the ordinary swimming stroke resumes.
-        from . import fishing, handfish
+        from . import fishing, handfish, fishtrack
         start,span,tail = fishing.phases(scoop)
         finish = (scoop.elapsed-start-span)/tail
         ready = pulse(scoop.elapsed,0,start,scoop.duration-.26,scoop.duration)
@@ -440,7 +440,10 @@ def swimming(clock,left,depth=None,reach=0.,scoop=None):
         lift = pulse(finish,.1,.49,.64,.94) if scoop.grade else 0.
         spread = (1-close)*(3.6-2*scoop.duel["grip"])
         centre = O+V(9-2*lift,-submerge-.8-5.5*lift)
-        if handfish.active(scoop):
+        if fishtrack.active(scoop):
+            centre.x += 10*(scoop.duel["cursor"]-.5)*(1-close)
+            centre.y += .42*math.sin(4*scoop.elapsed)*(1-close)
+        elif handfish.active(scoop):
             centre.x += 11*(scoop.duel["palm"]-.5)*(1-close)
             centre.y += .42*math.sin(4*scoop.elapsed)*(1-close)
         pose.hand = pose.hand.lerp(centre+V(-spread-1,0),ready)

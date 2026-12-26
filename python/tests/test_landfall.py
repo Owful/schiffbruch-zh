@@ -7,7 +7,7 @@ import pygame as pg
 
 from test_island_life import copy_game, finish
 from test_shore_update import clearing
-from stillshore import botany, cinematics, ecology, fishing, handfish, rescue, rhythm, sailboat, shake, voyage
+from stillshore import botany, cinematics, ecology, fishing, fishtrack, rescue, rhythm, sailboat, shake, voyage
 from stillshore.model import C, Game, Job
 
 
@@ -94,21 +94,14 @@ class Fish(TestCase):
                 fishing.setup(g,j)
                 frame = 0
                 while fishing.state(j)!='done':
-                    if handfish.active(j):
-                        j.duel['aim'] = handfish.path(j)
-                        if handfish.mode(j)=='gold':
-                            handfish.tap(g,j)
-                    else:
-                        g.pulling = fishing.state(j)=='pull'
+                    g.pulling = fishtrack.target(j)>j.duel["cursor"]+.09*j.duel["velocity"]
                     dt = (.025,.074,.017,.038)[frame%4]
                     j.elapsed += dt
                     fishing.tick(g,j,dt)
                     frame += 1
                 self.assertEqual(j.grade,2,(name,level,seed,j.duel))
-                if handfish.active(j):
-                    self.assertEqual(j.duel['progress'],1.)
-                else:
-                    self.assertIn('last_evade',j.duel)
+                self.assertEqual(j.duel['progress'],1.)
+                fishing.validate(j)
 
 
 class Channel(TestCase):

@@ -789,6 +789,9 @@ def frame(g,job):
             u2 = pulse(u,.26,.29,.55,.65)
             water *= 1.-.58*job.duel["progress"]*u2
             surge = math.sin(job.elapsed*24) if mode=="run" else .53*math.sin(job.elapsed*18) if mode=="warn" else 0.
+            if angling.fishtrack.active(job):
+                x = angling.fishtrack.target(job)
+                surge = (x-.5)*u2*1.7
             stress = min(1.,stress+.17*u2*job.duel.get("grip",0))
             fishing(s,u,water,g.boating,job.grade,stress,surge,bool(job.grade))
         else:

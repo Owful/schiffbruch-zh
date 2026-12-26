@@ -1,7 +1,7 @@
 """Inland flood line, wading, swimming and fishing with both hands."""
 from collections import deque
 import math
-from . import ecology, seasons, handfish
+from . import ecology, seasons, handfish, fishtrack
 
 SEA, LAKE = 1, 5
 MIN_POOL = 10
@@ -172,7 +172,7 @@ def advance(g,dt):
         return
     rate = RATE[g.swimming]
     searching = g.job and g.job.name in ("inspect","search")
-    effort = TREAD if handfish.active(g.job) or searching else 1.
+    effort = TREAD if handfish.active(g.job) or fishtrack.active(g.job) or searching else 1.
     g.stamina = max(0.,g.stamina-dt*rate*effort)
     if g.returning or g.job and g.job.name=="ashore":
         return
@@ -310,7 +310,11 @@ def draw_fish(a):
                 finish = (j.elapsed-start-span)/tail
                 if j.grade and finish>.1:
                     continue
-                if handfish.active(j):
+                if fishtrack.active(j):
+                    along = fishtrack.target(j)
+                    side = 1 if along>fishtrack.target(j,j.elapsed-.055) else -1
+                    aim = 6+10*(along-.5)
+                elif handfish.active(j):
                     along = handfish.path(j)
                     side = 1 if along>handfish.path(j,j.elapsed-.055) else -1
                     aim = 6+9*(along-.5)

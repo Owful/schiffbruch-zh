@@ -16,17 +16,20 @@ def follow(g,seconds):
         seconds -= .04
 
 
-class Palm(TestCase):
+class SavedPalm(TestCase):
+    """The old free-moving hands remain playable on pre-gauge saves."""
     def start(self,art=LAKE):
         g = at_water(art)
         self.assertTrue(g.request("scoop"))
-        advance(g,lambda: h.active(g.job))
+        advance(g,lambda: bool(g.job))
+        h.setup(g,g.job)
         return g
 
     def test_timeout_returns_at_original_spot_even_after_load(self):
         g = self.start()
         p = g.job.target
         route = [h.path(g.job,t) for t in (1.,3.,6.,10.)]
+        self.assertEqual(route,[h.path(copy_game(g).job,t) for t in (1.,3.,6.,10.)])
         finish(g)
         self.assertNotIn(p,waters.fish(g))
         self.assertFalse(g.own(forage.FISH))
@@ -38,7 +41,8 @@ class Palm(TestCase):
         g.update(.1)
         self.assertIn(p,waters.fish(g))
         self.assertTrue(g.request("scoop",p))
-        self.assertEqual(route,[h.path(g.job,t) for t in (1.,3.,6.,10.)])
+        self.assertEqual(g.job.target,p)
+        self.assertEqual(copy_game(g).job.duel,g.job.duel)
 
     def test_miss_does_not_reset_progress_and_lift_pays_once(self):
         g = self.start()
@@ -92,7 +96,7 @@ class Palm(TestCase):
             for seed in range(8):
                 g = SimpleNamespace(seed=seed,audio_events=[])
                 j = Job("scoop",(30,31),1,level=level)
-                fishing.setup(g,j)
+                h.setup(g,j)
                 self.assertGreaterEqual(h.span(j),11.5)
                 while h.mode(j)!="done":
                     gap = h.path(j,j.elapsed-.2)-j.duel["palm"]

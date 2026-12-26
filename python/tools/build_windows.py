@@ -12,14 +12,14 @@ def main():
     build.mkdir(exist_ok=True)
     metadata = build / "version.txt"
     metadata.write_text('''VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(0,2,0,24), prodvers=(0,2,0,24), mask=0x3f,
+  ffi=FixedFileInfo(filevers=(0,2,0,25), prodvers=(0,2,0,25), mask=0x3f,
       flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),
   kids=[StringFileInfo([StringTable('080404B0', [
       StringStruct('CompanyName','Owfulw 哦好风'),
       StringStruct('FileDescription','余岸 Stillshore · Python 版'),
-      StringStruct('FileVersion','0.2.0.24'),
+      StringStruct('FileVersion','0.2.0.25'),
       StringStruct('ProductName','余岸 Stillshore'),
-      StringStruct('ProductVersion','0.2.0-python.24'),
+      StringStruct('ProductVersion','0.2.0-python.25'),
       StringStruct('OriginalFilename','Stillshore.exe')])]),
       VarFileInfo([VarStruct('Translation',[2052,1200])])])
 ''', encoding="utf-8")

@@ -14,7 +14,7 @@ import pygame as pg
 from . import __version__, activities, actor, chart, critters, flora, foley, forage, habitats, keepsakes, relief, scenery, wildlife
 from . import beacon, dusk, ecology, hearth, rhythm, seasons, shorelight, woodland, waters, garden
 from .model import BUILDINGS, BUILD_WORK, C, DATA, FIREPITS, Game, LAKE, MATERIALS, NAMES, RECIPES, TIMBER, TREES, TRUNKS, craft_seconds, project, unproject
-from . import canoe, quickbar, botany, fuel, encounters, soundtrack, rescue, voyage, sailboat, handfish, timing
+from . import canoe, quickbar, botany, fuel, encounters, soundtrack, rescue, voyage, sailboat, handfish, fishtrack, timing
 from .actionbar import ActionBar
 from .journeys import backups, describe, snapshot
 from .title import Shore
@@ -1075,14 +1075,15 @@ class App:
             self.text(f"体力  {math.ceil(g.stamina)} / 100",982,y+50,16,TEXT)
             pg.draw.rect(self.screen,CARD,(982,y+81,274,6))
             pg.draw.rect(self.screen,(242,150,99) if g.stamina<35 else (102,197,177),(982,y+81,2.74*g.stamina,6))
+            tracking = fishtrack.active(g.job)
             catching = handfish.active(g.job)
-            self.text("跟丢了也会保留这一轮的进度。" if catching else "海浪耗力是湖中的 3.5 倍" if sea else "看准鱼影，游近后再出手。",982,y+103,15,MUTED)
-            self.button("合掌   空格 / F" if catching else "徒手捞鱼  F",(980,y+151,279,44),
-                        lambda:rhythm.tap(g) if catching else g.request("scoop"),
-                        not g.returning and (catching or not waters.busy(g)))
+            self.text("白线留在金色区里，满格自动合掌。" if tracking else "跟丢了也会保留这一轮的进度。" if catching else "海浪耗力是湖中的 3.5 倍" if sea else "看准鱼影，游近后再出手。",982,y+103,15,MUTED)
+            self.button("按住向右，松开向左" if tracking else "合掌   空格 / F" if catching else "徒手捞鱼  F",(980,y+151,279,44),
+                        lambda:self.hold_gauge() if tracking else rhythm.tap(g) if catching else g.request("scoop"),
+                        not g.returning and (tracking or catching or not waters.busy(g)))
             self.button("游回岸边" if not g.returning else "正在返岸",(980,y+206,279,44),lambda:g.request("ashore"),not g.returning)
             old = g.job and g.job.name=="scoop" and not catching
-            self.text("按住空格围鱼，鱼猛冲时松手。" if old else "鼠标或左右键跟鱼，亮起后点一下。",982,y+274,15,TEXT)
+            self.text("按住空格围鱼，鱼猛冲时松手。" if old and not tracking else "鼠标或左右键跟鱼，亮起后点一下。" if catching else "空格或鼠标左键控制白线跟鱼。",982,y+274,15,TEXT)
             self.text("体力不足或夜深时会自动返岸。",982,y+304,15,MUTED)
         elif self.tab == "行动":
             actions = ["search", "eat", "drink", "rest", "chop", "fish", "hunt", "light", "dig"]
@@ -1169,7 +1170,11 @@ class App:
             bottle = f"水壶 {self.game.stored_water}/3" if self.game.waterskin else "还没有水壶"
             self.text(f"{bottle}    绷带 {self.game.bandages}/3", 987, y + 4, 15, GOLD)
         self.screen.set_clip(None)
-        if t.unfinished:
+        if fishtrack.active(self.game.job):
+            self.text("跟鱼技巧",980,576,15,GOLD)
+            self.text("白线有惯性，轻点能微调。",980,600,14,TEXT)
+            self.text("偏得越远、越久，进度掉得越快。",980,624,13,MUTED)
+        elif t.unfinished:
             self.text("选中  " + self.describe_tile(t), 980, 576, 15, GOLD)
             self.text(self.game.shortage(t.remaining) or "材料已备齐，可以继续施工。", 980, 604, 14, TEXT, 278)
             if self.game.state == "play":
@@ -1215,7 +1220,7 @@ class App:
         self.action_hint = ""
         entries = quickbar.draw(self,LABELS)
         if self.game.swimming:
-            self.text(f"体力 {math.ceil(self.game.stamina)}  ·  " + ("正在返岸" if self.game.returning else "F 合掌" if handfish.active(self.game.job) else "F 捞鱼"),797,701,12,GOLD)
+            self.text(f"体力 {math.ceil(self.game.stamina)}  ·  " + ("正在返岸" if self.game.returning else "空格跟鱼" if fishtrack.active(self.game.job) else "F 合掌" if handfish.active(self.game.job) else "F 捞鱼"),797,701,12,GOLD)
         if self.game.torch and not self.game.own(forage.LANTERN):
             self.text(f"火把 {math.ceil(self.game.torch)} 秒",820,701,12,GOLD)
         if self.game.state=="play" and not entries and self.game.route:
@@ -1903,7 +1908,9 @@ class App:
                 dx = int(keys[pg.K_d] or keys[pg.K_RIGHT] or pg.K_d in held or pg.K_RIGHT in held) - int(keys[pg.K_a] or keys[pg.K_LEFT] or pg.K_a in held or pg.K_LEFT in held)
                 dy = int(keys[pg.K_s] or keys[pg.K_DOWN] or pg.K_s in held or pg.K_DOWN in held) - int(keys[pg.K_w] or keys[pg.K_UP] or pg.K_w in held or pg.K_UP in held)
                 # Let the short reach or swing complete when F is pressed mid-stride.
-                if handfish.active(cast):
+                if fishtrack.active(cast):
+                    dx = dy = 0
+                elif handfish.active(cast):
                     handfish.steer(cast,dx,dt)
                     dx = dy = 0
                 elif not (waters.busy(self.game) or cast and cast.name in ("catch","ashore","swim")):
@@ -2022,6 +2029,8 @@ class App:
                 self.fuel_order = None
             return
         if key == pg.K_ESCAPE:
+            self.reel_mouse = None
+            self.game.pulling = False
             self.back()
         elif not self.menu and self.game.state == "play":
             if key == pg.K_m:
@@ -2039,6 +2048,8 @@ class App:
             elif key==pg.K_TAB:
                 quickbar.focus(self,True)
             elif self.game.swimming and key==pg.K_f:
+                if fishtrack.active(self.game.job):
+                    return
                 if handfish.active(self.game.job):
                     rhythm.tap(self.game)
                 else:
@@ -2056,6 +2067,12 @@ class App:
             elif key == pg.K_F5:
                 self.save_game()
                 self.game.notify(self.save_error)
+
+    def hold_gauge(self):
+        j = self.game.job
+        if fishtrack.active(j) and not j.duel["resolved"]:
+            self.reel_mouse = j
+            self.game.pulling = True
 
     def event(self, event):
         if event.type == pg.QUIT:
@@ -2112,6 +2129,9 @@ class App:
                     self.toggle_map()
                     return
                 if not self.menu and self.game.state == "play" and pos[0] < 960 and 64 < pos[1] < 658:
+                    if fishtrack.active(self.game.job):
+                        self.hold_gauge()
+                        return
                     self.lock_object = self.auto_selected = None
                     walk_only = self.walk_only()
                     if self.game.swimming:

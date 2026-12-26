@@ -1,7 +1,7 @@
-"""Give line during a run, pull in the lulls. Only the saved cast drives the fish."""
+"""New casts use the pursuit gauge. Existing saved fights finish under their original rules."""
 from functools import lru_cache
 from random import Random
-from . import handfish
+from . import handfish, fishtrack
 
 LEVELS = ("轻松","普通","困难","险峻")
 STYLES = ("折返","潜游","快尾","巡游")
@@ -19,14 +19,12 @@ def power(j):
 
 
 def setup(g,j):
-    if j.name=='scoop':
-        return handfish.setup(g,j)
-    seed = g.seed*131+g.day*257+j.target[0]*61+j.target[1]+g.search_count*10007
-    j.duel = dict(seed=seed,progress=0.,strain=.16,broken=False,grip=0.)
-    j.duration = sum(phases(j))
+    fishtrack.setup(g,j)
 
 
 def phases(j):
+    if fishtrack.active(j):
+        return fishtrack.phases(j)
     if handfish.active(j):
         return handfish.phases(j)
     # Preserve in-flight casts from version 22.
@@ -56,6 +54,8 @@ def events(j):
 
 
 def state(j,now=None):
+    if fishtrack.active(j):
+        return fishtrack.state(j,now)
     if handfish.active(j):
         return handfish.mode(j)
     start,span,_ = phases(j)
@@ -73,6 +73,8 @@ def state(j,now=None):
 
 
 def tick(g,j,dt):
+    if fishtrack.active(j):
+        return fishtrack.tick(g,j,dt)
     if handfish.active(j):
         return handfish.tick(g,j,dt)
     d = j.duel
@@ -133,6 +135,8 @@ def tick(g,j,dt):
 
 
 def validate(j):
+    if fishtrack.active(j):
+        return fishtrack.validate(j)
     d = j.duel
     if not d:
         if d!={}:

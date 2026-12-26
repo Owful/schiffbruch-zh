@@ -2,7 +2,7 @@
 import math
 from functools import lru_cache
 import pygame as pg
-from . import ecology, fishing, shake, keepsakes, rhythm, handfish
+from . import ecology, fishing, shake, keepsakes, rhythm, handfish, fishtrack
 from .actor import ease
 
 BOX = pg.Rect(180,491,600,152)
@@ -162,6 +162,8 @@ def branch_strip(j,items):
 
 def draw(a):
     g,j = a.game,a.game.job
+    if fishtrack.active(j):
+        return draw_gauge(a,j)
     if handfish.active(j):
         return draw_pool(a,j)
     # An empty or last branch has no timing bonus.
@@ -403,3 +405,97 @@ def draw_pool(a,j):
         if a.game.job is j and not ended:
             handfish.tap(a.game,j)
     a.buttons.append((POOL,press,True))
+
+# The marker, fish and band are on one scale. A separate bar shows the catch.
+GAUGE = pg.Rect(211,483,538,160)
+
+
+def draw_gauge(a,j):
+    s,d,t = a.screen,j.duel,j.elapsed
+    hand = j.name=="scoop"
+    mode = fishtrack.state(j)
+    done = mode=="done"
+    start,span,tail = fishtrack.phases(j)
+    left = min(span,max(0.,start+span-t))
+    dy = round(12*(1-ease(t,0,.22))+12*ease(t,j.duration-.24,j.duration))
+    panel = GAUGE.move(0,dy)
+    x,y = panel.topleft
+    color = HONEY if mode=="gold" else MINT if mode=="steady" else PAPER
+    title = "徒手捞鱼" if hand else "钓鱼"
+    hint = "按住向右    松开向左"
+    if done:
+        color = (MUTED,MINT,HONEY)[j.grade]
+        status = ("鱼游走了","抓到了" if hand else "上钩了","漂亮！")[j.grade]
+        hint = ("正在合掌" if hand else "正在收竿") if j.grade else "轻点可以微调"
+    elif mode=="cast":
+        status = "靠近鱼影" if hand else "等鱼咬钩"
+    elif mode=="follow":
+        status = "按住向右" if fishtrack.gap(j)>0 else "松开向左"
+        if d["away"]>fishtrack.GRACE:
+            color = CORAL
+    else:
+        status = "正中间" if mode=="gold" else "跟住了"
+    # Render the shoal in the same pixel scale as the island, behind the rail.
+    pg.draw.rect(s,"#0c2025",panel.move(0,3),border_radius=13)
+    pg.draw.rect(s,"#102c31",panel,border_radius=13)
+    pg.draw.rect(s,"#58766e",panel,1,border_radius=13)
+    a.text(title,x+20,y+10,18,PAPER)
+    a.text(fishtrack.STYLES[d["seed"]%4]+"  ·  "+fishing.LEVELS[j.level],x+112,y+13,14,MUTED)
+    right = "" if done else f"{left:.1f} 秒" if left<4 else ""
+    a.text(right,x+358,y+13,14,CORAL if left<2 else MUTED)
+    a.text(status,x+446,y+10,16,color)
+    width = panel.w-40
+    scale = width-8
+    origin = x+24
+    goal = fishtrack.target(j)
+    gx = origin+round(scale*goal)
+    px = origin+round(scale*d["cursor"])
+    half = round(scale*fishtrack.WINDOW[j.level])
+    rail = y+82
+    pond = scenery(0).copy()
+    direction = 1 if goal>fishtrack.target(j,t-.05) else -1
+    if done:
+        direction = 1 if not j.grade else -1
+    for k in range(12):
+        bx = round((k*71+math.sin(t+k)*2)%246)
+        by = round(24-(t*8+k*19)%25)
+        pg.draw.circle(pond,"#5da5a1",(bx,by),1)
+    bubble = 1.3*math.sin(t*5)
+    if done:
+        bubble += (-10 if j.grade else 13)*ease(t,start+span,start+span+tail*.68)
+    draw_swimmer(pond,round((gx-origin+4)/2),round(10+bubble),t,direction,
+                 "#ffd080" if mode=="gold" or j.grade else "#9de7d6",abs(fishtrack.gap(j))>1)
+    s.blit(pg.transform.scale_by(pond.subsurface((0,0,width//2,28)),2),(x+20,y+40))
+    pg.draw.rect(s,"#17383e",(x+20,rail-6,width,13),border_radius=6)
+    for k in range(1,20):
+        xx = origin+round(scale*k/20)
+        pg.draw.line(s,"#527879",(xx,rail-3),(xx,rail+3))
+    pg.draw.rect(s,"#bd8441",(gx-half,rail-8,2*half,17),border_radius=6)
+    pg.draw.rect(s,"#f0b75d",(gx-half+2,rail-7,2*half-4,13),border_radius=5)
+    pg.draw.rect(s,"#ffe999",(gx-half//2,rail-7,half,14),border_radius=4)
+    pg.draw.polygon(s,"#fff3bb",[(gx-4,rail-12),(gx+4,rail-12),(gx,rail-9)])
+    pg.draw.rect(s,"#123237",(px-5,rail-15,10,31),border_radius=4)
+    pg.draw.rect(s,"#ffffff",(px-3,rail-13,6,27),border_radius=3)
+    a.text("围拢" if hand else "收线",x+20,y+101,14,MUTED)
+    fill = 393
+    pg.draw.rect(s,"#29474a",(x+64,y+109,fill,8),border_radius=4)
+    amount = round(fill*d["progress"])
+    if amount:
+        pg.draw.rect(s,MINT if color==PAPER else color,(x+64,y+109,amount,8),border_radius=4)
+    percent = 100 if j.grade else min(99,int(d["progress"]*100))
+    a.text(f"{percent}%",x+471,y+100,15,PAPER)
+    if done:
+        help_text = "跟得越稳，收获越多" if j.grade else (
+            "进度归零，鱼溜走了" if not d["progress"] else "时间到了，鱼溜走了")
+    elif mode=="follow" and d["away"]>fishtrack.GRACE:
+        help_text = "快跟上，鱼要跑了！" if d["progress"]<.2 else "跟丢了，快回到金色区"
+    else:
+        help_text = "白线跟住金色区，满格自动"+("合掌" if hand else "收竿")
+    a.text(help_text,x+20,y+129,14,CORAL if color==CORAL and not done else MUTED)
+    if not done:
+        label = "空格 / 左键"
+        held = a.game.pulling
+        pg.draw.rect(s,"#437768" if held else "#234648",(x+290,y+127,92,24),border_radius=5)
+        a.text(label,x+299,y+129,14,MINT if held else PAPER)
+    a.text(hint,x+391,y+129,13,MINT if not done and a.game.pulling else PAPER)
+    a.buttons.append((panel,a.hold_gauge,True))

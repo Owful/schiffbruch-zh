@@ -91,7 +91,10 @@ def cues(g,job,take):
     if name=="gather":
         return [(.09*d,sound(g,job,take),.48,6),(timing.PICKUP_CONTACT*d,pickup(job.product),.4,7)]
     if job.duel:
-        from . import fishing, handfish
+        from . import fishing, handfish, fishtrack
+        if fishtrack.active(job):
+            return [(.18,"angel.wav" if name=="fish" else "field_gather_water_0.wav",.32,6),
+                    (fishtrack.limits(job)[0],"field_gather_water_1.wav",.24,7)]
         if handfish.active(job):
             return [(.23,"field_gather_water_0.wav",.29,6)]
         start,span,_ = fishing.phases(job)
